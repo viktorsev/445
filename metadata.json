@@ -1,0 +1,6 @@
+{
+  "name": "Skaidri",
+  "description": "Сравнительный переводчик с русского на латышский язык с поддержкой Google, Microsoft, MyMemory, Lingva, Яндекс, Hugo.lv, голосового ввода, документов Word/PDF и подстрочного перевода.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
