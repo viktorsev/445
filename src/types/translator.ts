@@ -1,4 +1,4 @@
-export type TranslationDirection = 'ru-lv' | 'lv-ru';
+export type TranslationDirection = 'ru-lv' | 'lv-ru' | 'ru-en' | 'en-ru';
 
 export type EngineId =
   | 'google'
@@ -66,11 +66,46 @@ export interface InterlinearKeyPhrase {
   explanation: string;
 }
 
+export interface SentenceConstructionStep {
+  step: number;
+  title: string;
+  fragment: string;
+  fragmentRu?: string;
+  rule: string;
+}
+
+export interface SentenceRoleItem {
+  role: string;
+  word: string;
+  wordRu?: string;
+  grammar: string;
+  question: string;
+}
+
+export interface GrammarRuleItem {
+  rule: string;
+  example: string;
+  exampleRu?: string;
+}
+
+export interface SentenceConstructionAnalysis {
+  formula: string;
+  sentenceType: string;
+  wordOrderRule: string;
+  roles: SentenceRoleItem[];
+  steps: SentenceConstructionStep[];
+  ruVsLvComparison: string;
+  grammarRules: Array<string | GrammarRuleItem>;
+  practiceTemplate?: string;
+  practiceTemplateRu?: string;
+}
+
 export interface InterlinearSentence {
   sourceSentence: string;
   targetSentence: string;
   literalSentence: string;
   syntaxNote?: string;
+  sentenceConstruction?: SentenceConstructionAnalysis;
   keyPhrases?: InterlinearKeyPhrase[];
   tokens: InterlinearToken[];
 }

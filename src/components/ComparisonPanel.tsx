@@ -16,6 +16,7 @@ import type {
   TranslationDirection,
 } from '../types/translator';
 import { getDirectionMeta } from '../constants/engines';
+import { expandAbbreviations } from '../utils/expandAbbreviations';
 import { LatvianInteractiveText } from './LatvianInteractiveText';
 
 interface ComparisonPanelProps {
@@ -32,9 +33,11 @@ interface ComparisonPanelProps {
 }
 
 const getManualPresets = (direction: TranslationDirection) => {
-  const { sourceLangCode, targetLangCode } = getDirectionMeta(direction);
+  const { sourceLangCode, targetLangCode, foreignLang } = getDirectionMeta(direction);
   return [
-    { id: 'hugo' as EngineId, name: 'Hugo.lv (Tilde)', hint: 'Латвийская госплатформа', url: 'https://hugo.lv/en' },
+    ...(foreignLang === 'lv'
+      ? [{ id: 'hugo' as EngineId, name: 'Hugo.lv (Tilde)', hint: 'Латвийская госплатформа', url: 'https://hugo.lv/en' }]
+      : []),
     {
       id: 'yandex' as EngineId,
       name: 'Яндекс Переводчик',
@@ -64,10 +67,13 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
   isReanalyzing,
 }) => {
   const dirMeta = getDirectionMeta(direction);
+  const isTargetForeign = dirMeta.targetLangCode !== 'ru';
+  const isSourceForeign = dirMeta.sourceLangCode !== 'ru';
   const manualPresets = getManualPresets(direction);
+
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showManualForm, setShowManualForm] = useState(false);
-  const [manualPresetId, setManualPresetId] = useState<EngineId>('hugo');
+  const [manualPresetId, setManualPresetId] = useState<EngineId>(manualPresets[0]?.id ?? 'manual');
   const [customName, setCustomName] = useState('');
   const [manualText, setManualText] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'ok' | 'unavailable'>('all');
@@ -111,10 +117,10 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
 
   if (results.length === 0) {
     return (
-      <section className="bg-[#FFFFFF] border border-[#BFBFB8] rounded-xl p-10 text-center">
-        <h2 className="text-xl font-bold text-[#000000]">Пока нет переводов для сравнения</h2>
-        <p className="mt-2.5 text-base text-[#3A3A3A] max-w-lg mx-auto leading-relaxed">
-          Введите текст, продиктуйте его голосом или загрузите документ во вкладке «Перевод», чтобы получить и сравнить варианты от всех подключённых сервисов.
+      <section className="bg-[#113025] text-[#F5FAF7] border border-[#2D604D] rounded-xl p-10 text-center">
+        <h2 className="text-xl font-bold text-[#FFFFFF]">Пока нет переводов для сравнения</h2>
+        <p className="mt-2.5 text-base text-[#BBD4C9] max-w-lg mx-auto leading-relaxed">
+          Введите текст во вкладке «Перевод». По умолчанию работает быстрый Google Gemini; при необходимости включите дополнительные сервисы (Google Translate, Microsoft, MyMemory, Lingva), чтобы сравнить варианты.
         </p>
       </section>
     );
@@ -125,31 +131,35 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Header & Controls */}
+      {/* Header & Controls on dark green page */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-[#000000] tracking-tight">
+          <h2 className="text-2xl font-bold text-[#FFFFFF] tracking-tight">
             Сравнение переводов
           </h2>
-          <p className="mt-1 text-sm text-[#3A3A3A] flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-semibold text-[#000000]">{dirMeta.shortLabel}</span>
+          <p className="mt-1 text-sm text-[#BBD4C9] flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-semibold text-[#6EE7B7]">{dirMeta.shortLabel}</span>
             <span aria-hidden="true">·</span>
             <span className="tabular-nums">Получено: {okResults.length}</span>
-            <span aria-hidden="true">·</span>
-            <span className="tabular-nums">Требует ключа или ручной вставки: {unavailableResults.length}</span>
+            {unavailableResults.length > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">Вручную / по ключу: {unavailableResults.length}</span>
+              </>
+            )}
             {analysis && (
               <>
                 <span aria-hidden="true">·</span>
-                <span>Лидер точности: <strong className="font-bold text-[#000000]">{analysis.winnerName}</strong></span>
+                <span>Лидер точности: <strong className="font-bold text-[#FFFFFF]">{analysis.winnerName}</strong></span>
               </>
             )}
             <span aria-hidden="true">·</span>
-            <span>Наведите на латышское слово для словаря</span>
+            <span>Наведите на {dirMeta.foreignAdj} слово для словаря</span>
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-0.5 p-1 bg-[#EBEBE6] border border-[#BFBFB8] rounded-lg">
+          <div className="inline-flex items-center gap-0.5 p-1 bg-[#081A14] border border-[#2D604D] rounded-lg">
             {(
               [
                 { id: 'all', label: `Все (${results.length})` },
@@ -163,8 +173,8 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
                 onClick={() => setFilterMode(tab.id)}
                 className={`px-3.5 py-1.5 text-sm font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                   filterMode === tab.id
-                    ? 'bg-[#FFFFFF] text-[#000000] shadow-xs'
-                    : 'text-[#3A3A3A] hover:text-[#000000]'
+                    ? 'bg-[#184534] text-[#FFFFFF]'
+                    : 'text-[#BBD4C9] hover:text-[#FFFFFF]'
                 }`}
               >
                 {tab.label}
@@ -175,10 +185,10 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
           <button
             type="button"
             onClick={() => setShowManualForm((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#000000] bg-[#FFFFFF] border border-[#8F8F88] hover:border-[#000000] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#F5FAF7] bg-[#113025] border border-[#488970] hover:border-[#6EE7B7] rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
-            <Plus className="w-4 h-4 text-[#7A1424]" />
-            <span>Добавить Hugo.lv / свой</span>
+            <Plus className="w-4 h-4 text-[#6EE7B7]" />
+            <span>Добавить свой вариант</span>
           </button>
 
           {okResults.length > 0 && (
@@ -186,12 +196,12 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
               type="button"
               onClick={() => void onReanalyze()}
               disabled={isReanalyzing}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#000000] bg-[#FFFFFF] border border-[#8F8F88] hover:border-[#000000] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#F5FAF7] bg-[#113025] border border-[#488970] hover:border-[#6EE7B7] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               {isReanalyzing ? (
-                <Loader2 className="w-4 h-4 animate-spin text-[#7A1424]" />
+                <Loader2 className="w-4 h-4 animate-spin text-[#6EE7B7]" />
               ) : (
-                <RefreshCw className="w-4 h-4" />
+                <RefreshCw className="w-4 h-4 text-[#6EE7B7]" />
               )}
               <span>Пересчитать рейтинг</span>
             </button>
@@ -203,35 +213,37 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
       {showManualForm && (
         <form
           onSubmit={(e) => void handleManualSubmit(e)}
-          className="bg-[#FFFFFF] border-2 border-[#7A1424]/50 rounded-xl p-5 sm:p-6 space-y-4"
+          className="bg-[#113025] text-[#F5FAF7] border-2 border-[#6EE7B7] rounded-xl p-5 sm:p-6 space-y-4"
         >
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div>
-              <h3 className="text-base font-bold text-[#000000]">
+              <h3 className="text-base font-bold text-[#FFFFFF]">
                 Добавить перевод вручную для оценки
               </h3>
-              <p className="text-sm text-[#3A3A3A] mt-0.5">
-                Скопируйте исходный текст на hugo.lv, translate.yandex.ru или deepl.com и вставьте полученный перевод ({dirMeta.targetNameAcc}) сюда.
+              <p className="text-sm text-[#BBD4C9] mt-0.5">
+                Скопируйте исходный текст на внешний сервис и вставьте полученный перевод ({dirMeta.targetNameAcc}) сюда.
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => void handleCopy('manual-src', sourceText)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#000000] bg-[#EBEBE6] border border-[#BFBFB8] hover:border-[#000000] rounded-md transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#F5FAF7] bg-[#0D281F] border border-[#488970] hover:border-[#6EE7B7] rounded-md transition-colors whitespace-nowrap"
               >
-                {copiedId === 'manual-src' ? <Check className="w-4 h-4 text-[#166534]" /> : <Copy className="w-4 h-4" />}
+                {copiedId === 'manual-src' ? <Check className="w-4 h-4 text-[#6EE7B7]" /> : <Copy className="w-4 h-4 text-[#6EE7B7]" />}
                 <span>{copiedId === 'manual-src' ? 'Скопировано' : 'Копировать оригинал'}</span>
               </button>
-              <a
-                href="https://hugo.lv/en"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 px-3 py-2 text-sm font-semibold text-[#7A1424] hover:underline whitespace-nowrap"
-              >
-                <span>Hugo.lv</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
+              {dirMeta.foreignLang === 'lv' && (
+                <a
+                  href="https://hugo.lv/en"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-3 py-2 text-sm font-semibold text-[#6EE7B7] hover:underline whitespace-nowrap"
+                >
+                  <span>Hugo.lv</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
             </div>
           </div>
 
@@ -243,8 +255,8 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
                 onClick={() => setManualPresetId(preset.id)}
                 className={`px-3.5 py-2 text-sm font-semibold rounded-md border transition-colors whitespace-nowrap ${
                   manualPresetId === preset.id
-                    ? 'bg-[#F9EBEF] border-[#7A1424] text-[#7A1424]'
-                    : 'bg-[#FFFFFF] border-[#8F8F88] text-[#262626] hover:border-[#000000]'
+                    ? 'bg-[#184534] border-[#6EE7B7] text-[#6EE7B7]'
+                    : 'bg-[#0B221A] border-[#356D57] text-[#BBD4C9] hover:border-[#6EE7B7] hover:text-[#FFFFFF]'
                 }`}
               >
                 {preset.name}
@@ -257,9 +269,9 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
               type="text"
               value={customName}
               onChange={(e) => setCustomName(e.target.value)}
-              placeholder="Название сервиса или источника (например, Tilde)"
+              placeholder="Название сервиса или источника"
               maxLength={48}
-              className="w-full sm:w-96 px-3.5 py-2.5 text-base bg-[#FFFFFF] border border-[#8F8F88] text-[#000000] rounded-lg focus:outline-none focus:border-[#7A1424]"
+              className="w-full sm:w-96 px-3.5 py-2.5 text-base bg-[#081A14] border border-[#2D604D] text-[#FFFFFF] placeholder:text-[#7DA090] rounded-lg focus:outline-none focus:border-[#6EE7B7]"
             />
           )}
 
@@ -268,21 +280,21 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
             onChange={(e) => setManualText(e.target.value)}
             rows={4}
             placeholder={`Вставьте перевод (${dirMeta.targetName.toLowerCase()})…`}
-            className="w-full px-4 py-3 text-[19px] font-serif text-[#000000] bg-[#FFFFFF] border border-[#8F8F88] rounded-lg focus:outline-none focus:border-[#7A1424] resize-y"
+            className="w-full px-4 py-3 text-[19px] font-serif text-[#FFFFFF] placeholder:text-[#7DA090] bg-[#081A14] border border-[#2D604D] rounded-lg focus:outline-none focus:border-[#6EE7B7] resize-y"
           />
 
           <div className="flex items-center justify-end gap-3">
             <button
               type="button"
               onClick={() => setShowManualForm(false)}
-              className="px-4 py-2 text-sm font-semibold text-[#3A3A3A] hover:text-[#000000]"
+              className="px-4 py-2 text-sm font-semibold text-[#BBD4C9] hover:text-[#FFFFFF]"
             >
               Отмена
             </button>
             <button
               type="submit"
               disabled={!manualText.trim() || isReanalyzing}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-[#FFFFFF] bg-[#7A1424] hover:bg-[#5E0E1B] disabled:opacity-50 rounded-lg transition-colors"
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-[#FFFFFF] bg-[#1B8A5A] hover:bg-[#22A36B] disabled:opacity-50 rounded-lg transition-colors"
             >
               {isReanalyzing && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>Добавить и сравнить</span>
@@ -292,7 +304,7 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
       )}
 
       {analysisError && (
-        <div className="flex items-start gap-2.5 px-4 py-3.5 text-sm font-medium text-[#7F1D1D] bg-[#FEF2F2] border border-[#FCA5A5] rounded-lg">
+        <div className="flex items-start gap-2.5 px-4 py-3.5 text-sm font-medium text-[#FECACA] bg-[#3B1418] border border-[#B91C1C] rounded-lg">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{analysisError}</span>
         </div>
@@ -300,53 +312,53 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
 
       {/* Verdict Summary Matrix */}
       {analysis && analysis.scores.length > 0 && filterMode !== 'unavailable' && (
-        <div className="bg-[#FFFFFF] border border-[#BFBFB8] rounded-xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#BFBFB8]">
-            <h3 className="text-base font-bold text-[#000000]">Сводная таблица точности</h3>
-            <p className="mt-1.5 text-[15px] text-[#262626] leading-relaxed max-w-4xl">
-              {analysis.reasoning}
+        <div className="bg-[#113025] text-[#F5FAF7] border border-[#2D604D] rounded-xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#2D604D]">
+            <h3 className="text-base font-bold text-[#FFFFFF]">Сводная таблица точности</h3>
+            <p className="mt-1.5 text-[15px] text-[#BBD4C9] leading-relaxed max-w-4xl">
+              {expandAbbreviations(analysis.reasoning)}
             </p>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b-2 border-[#BFBFB8] bg-[#FFFFFF] text-sm font-bold text-[#000000]">
+                <tr className="border-b-2 border-[#2D604D] bg-[#0D281F] text-sm font-bold text-[#FFFFFF]">
                   <th className="py-3 px-5">Сервис</th>
                   <th className="py-3 px-4 text-right tabular-nums">Смысл</th>
                   <th className="py-3 px-4 text-right tabular-nums">Грамматика</th>
-                  <th className="py-3 px-4 text-right tabular-nums">Естеств.</th>
+                  <th className="py-3 px-4 text-right tabular-nums">Естественность</th>
                   <th className="py-3 px-5 text-right tabular-nums">Итого</th>
                   <th className="py-3 px-5">Оценка</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#D4D4CE] text-[15px]">
+              <tbody className="divide-y divide-[#1F4A3B] text-[15px]">
                 {analysis.scores.map((s) => {
                   const isWinner = s.id === analysis.winnerId;
                   return (
                     <tr
                       key={s.id}
-                      className={isWinner ? 'bg-[#F9EBEF]/60' : 'hover:bg-[#F5F5F2]'}
+                      className={isWinner ? 'bg-[#184534]' : 'hover:bg-[#153B2D]'}
                     >
-                      <td className="py-3.5 px-5 font-semibold text-[#000000] whitespace-nowrap">
+                      <td className="py-3.5 px-5 font-semibold text-[#FFFFFF] whitespace-nowrap">
                         {s.name}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono text-sm text-[#262626] tabular-nums">
+                      <td className="py-3.5 px-4 text-right font-mono text-sm text-[#BBD4C9] tabular-nums">
                         {s.semanticFidelity}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono text-sm text-[#262626] tabular-nums">
+                      <td className="py-3.5 px-4 text-right font-mono text-sm text-[#BBD4C9] tabular-nums">
                         {s.grammarMorphology}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono text-sm text-[#262626] tabular-nums">
+                      <td className="py-3.5 px-4 text-right font-mono text-sm text-[#BBD4C9] tabular-nums">
                         {s.naturalness}
                       </td>
-                      <td className="py-3.5 px-5 text-right font-mono text-base font-bold text-[#000000] tabular-nums">
+                      <td className="py-3.5 px-5 text-right font-mono text-base font-bold text-[#FFFFFF] tabular-nums">
                         {s.overallScore}
                       </td>
                       <td className="py-3.5 px-5 text-sm whitespace-nowrap">
                         {isWinner ? (
-                          <span className="font-bold text-[#7A1424]">Лучший вариант</span>
+                          <span className="font-bold text-[#6EE7B7]">Лучший вариант</span>
                         ) : (
-                          <span className="text-[#3A3A3A]">
+                          <span className="text-[#BBD4C9]">
                             {s.overallScore >= 85
                               ? 'Очень близко'
                               : s.overallScore >= 70
@@ -363,13 +375,13 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
           </div>
 
           {analysis.keyNuances.length > 0 && (
-            <div className="px-5 py-4 border-t border-[#BFBFB8] bg-[#FFFFFF]">
-              <div className="text-sm font-bold text-[#000000] mb-2">
-                Ключевые различия между переводами
+            <div className="px-5 py-4 border-t border-[#2D604D] bg-[#0D281F]">
+              <div className="text-sm font-bold text-[#FFFFFF] mb-2">
+                Ключевые наблюдения и нюансы перевода
               </div>
-              <ul className="space-y-1.5 text-[15px] text-[#262626] leading-relaxed list-disc pl-5">
+              <ul className="space-y-1.5 text-[15px] text-[#BBD4C9] leading-relaxed list-disc pl-5">
                 {analysis.keyNuances.map((nuance, i) => (
-                  <li key={i}>{nuance}</li>
+                  <li key={i}>{expandAbbreviations(nuance)}</li>
                 ))}
               </ul>
             </div>
@@ -377,7 +389,7 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
         </div>
       )}
 
-      {/* Detailed Engine Comparison List */}
+      {/* Detailed Engine Comparison Cards */}
       {visibleOk.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
           {visibleOk.map((result) => {
@@ -388,27 +400,27 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
             return (
               <article
                 key={result.id}
-                className={`flex flex-col bg-[#FFFFFF] rounded-xl p-6 border transition-colors ${
+                className={`flex flex-col bg-[#113025] text-[#F5FAF7] rounded-xl p-6 border transition-colors ${
                   isWinner
-                    ? 'border-[#7A1424] border-2'
-                    : 'border-[#BFBFB8]'
+                    ? 'border-[#6EE7B7] border-2'
+                    : 'border-[#2D604D]'
                 }`}
               >
-                <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#BFBFB8]">
+                <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#2D604D]">
                   <div className="min-w-0">
-                    <h3 className="text-lg font-bold text-[#000000] truncate">
+                    <h3 className="text-lg font-bold text-[#FFFFFF] truncate">
                       {result.name}
                     </h3>
-                    <div className="mt-1 text-sm text-[#3A3A3A] flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <div className="mt-1 text-sm text-[#BBD4C9] flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       {isWinner && (
                         <>
-                          <span className="font-bold text-[#7A1424]">Ближе всего к оригиналу</span>
+                          <span className="font-bold text-[#6EE7B7]">Ближе всего к оригиналу</span>
                           <span aria-hidden="true">·</span>
                         </>
                       )}
                       {score && (
                         <>
-                          <span className="font-mono font-semibold tabular-nums text-[#000000]">
+                          <span className="font-mono font-semibold tabular-nums text-[#FFFFFF]">
                             {score.overallScore}/100
                           </span>
                           <span aria-hidden="true">·</span>
@@ -429,61 +441,63 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
                   </div>
                 </div>
 
-                {direction === 'ru-lv' ? (
+                {isTargetForeign ? (
                   <div className="mt-4 flex-1">
                     <LatvianInteractiveText
                       text={result.translation}
-                      className="font-serif text-[21px] leading-relaxed text-[#000000] whitespace-pre-wrap"
+                      lang={dirMeta.foreignLang}
+                      className="font-serif text-[21px] leading-relaxed text-[#FFFFFF] whitespace-pre-wrap"
                     />
                   </div>
                 ) : (
-                  <p className="mt-4 font-serif text-[21px] leading-relaxed text-[#000000] whitespace-pre-wrap flex-1">
+                  <p className="mt-4 font-serif text-[21px] leading-relaxed text-[#FFFFFF] whitespace-pre-wrap flex-1">
                     {result.translation}
                   </p>
                 )}
 
                 {score?.backTranslation && (
-                  <div className="mt-4 pt-3 border-t border-[#D4D4CE] text-sm">
-                    <span className="font-semibold text-[#262626]">
+                  <div className="mt-4 pt-3 border-t border-[#1F4A3B] text-sm">
+                    <span className="font-semibold text-[#FFFFFF]">
                       Обратный перевод ({dirMeta.sourceShort}):{' '}
                     </span>
-                    {direction === 'lv-ru' ? (
+                    {isSourceForeign ? (
                       <LatvianInteractiveText
                         text={score.backTranslation}
-                        className="text-[#3A3A3A]"
+                        lang={dirMeta.foreignLang}
+                        className="text-[#BBD4C9]"
                       />
                     ) : (
-                      <span className="text-[#3A3A3A]">{score.backTranslation}</span>
+                      <span className="text-[#BBD4C9]">{score.backTranslation}</span>
                     )}
                   </div>
                 )}
 
                 {score && (score.strengths || score.issues) && (
-                  <div className="mt-2.5 text-sm text-[#262626] space-y-1 leading-relaxed">
+                  <div className="mt-2.5 text-sm text-[#BBD4C9] space-y-1 leading-relaxed">
                     {score.strengths && (
                       <p>
-                        <span className="font-semibold text-[#14532D]">Сильная сторона: </span>
-                        {score.strengths}
+                        <span className="font-semibold text-[#6EE7B7]">Сильная сторона: </span>
+                        {expandAbbreviations(score.strengths)}
                       </p>
                     )}
                     {score.issues && score.issues !== 'Замечаний нет' && (
                       <p>
-                        <span className="font-semibold text-[#78350F]">Нюанс: </span>
-                        {score.issues}
+                        <span className="font-semibold text-[#FCD34D]">Нюанс: </span>
+                        {expandAbbreviations(score.issues)}
                       </p>
                     )}
                   </div>
                 )}
 
-                <div className="mt-5 pt-3 border-t border-[#BFBFB8] flex flex-wrap items-center justify-between gap-2">
+                <div className="mt-5 pt-3 border-t border-[#2D604D] flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => onSelectMain(result.id, result.translation, result.name)}
                       className={`px-3.5 py-2 text-sm font-semibold rounded-md transition-colors whitespace-nowrap ${
                         isSelected
-                          ? 'bg-[#7A1424] text-[#FFFFFF]'
-                          : 'bg-[#EBEBE6] text-[#000000] hover:bg-[#DEDED8]'
+                          ? 'bg-[#1B8A5A] text-[#FFFFFF]'
+                          : 'bg-[#0D281F] border border-[#356D57] text-[#F5FAF7] hover:border-[#6EE7B7] hover:bg-[#184534]'
                       }`}
                     >
                       {isSelected ? 'Выбран основным' : 'Сделать основным'}
@@ -491,10 +505,10 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => void handleCopy(result.id, result.translation)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold text-[#262626] hover:text-[#000000] transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold text-[#BBD4C9] hover:text-[#FFFFFF] transition-colors whitespace-nowrap"
                     >
                       {copiedId === result.id ? (
-                        <Check className="w-4 h-4 text-[#166534]" />
+                        <Check className="w-4 h-4 text-[#6EE7B7]" />
                       ) : (
                         <Copy className="w-4 h-4" />
                       )}
@@ -507,7 +521,7 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
                       href={result.webUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-sm font-medium text-[#262626] hover:text-[#7A1424] transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1 text-sm font-medium text-[#BBD4C9] hover:text-[#6EE7B7] transition-colors whitespace-nowrap"
                     >
                       <span>Открыть</span>
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -522,13 +536,13 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
 
       {/* Unavailable / Manual-Only Services */}
       {visibleUnavailable.length > 0 && (
-        <div className="bg-[#FFFFFF] border border-[#BFBFB8] rounded-xl overflow-hidden">
-          <div className="px-5 py-4 border-b border-[#BFBFB8]">
-            <h3 className="text-base font-bold text-[#000000]">
+        <div className="bg-[#113025] text-[#F5FAF7] border border-[#2D604D] rounded-xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#2D604D]">
+            <h3 className="text-base font-bold text-[#FFFFFF]">
               Сервисы с ручным подключением или веб-версией
             </h3>
           </div>
-          <div className="divide-y divide-[#D4D4CE]">
+          <div className="divide-y divide-[#1F4A3B]">
             {visibleUnavailable.map((item) => (
               <div
                 key={item.id}
@@ -536,11 +550,11 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-base">
-                    <span className="font-bold text-[#000000]">{item.name}</span>
-                    <span aria-hidden="true" className="text-[#4A4A4A]">·</span>
+                    <span className="font-bold text-[#FFFFFF]">{item.name}</span>
+                    <span aria-hidden="true" className="text-[#93B3A5]">·</span>
                     <span
                       className={`text-sm font-semibold ${
-                        item.status === 'error' ? 'text-[#7F1D1D]' : 'text-[#78350F]'
+                        item.status === 'error' ? 'text-[#FCA5A5]' : 'text-[#FCD34D]'
                       }`}
                     >
                       {item.status === 'manual_only'
@@ -550,7 +564,7 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
                           : 'Временно недоступен'}
                     </span>
                   </div>
-                  <p className="mt-1 text-sm text-[#3A3A3A] leading-relaxed">{item.note}</p>
+                  <p className="mt-1 text-sm text-[#BBD4C9] leading-relaxed">{item.note}</p>
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
@@ -562,7 +576,7 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
                       if (!preset) setCustomName(item.name);
                       setShowManualForm(true);
                     }}
-                    className="px-3.5 py-2 text-sm font-semibold text-[#000000] bg-[#EBEBE6] border border-[#BFBFB8] hover:border-[#000000] rounded-md transition-colors whitespace-nowrap"
+                    className="px-3.5 py-2 text-sm font-semibold text-[#F5FAF7] bg-[#0D281F] border border-[#488970] hover:border-[#6EE7B7] hover:bg-[#184534] rounded-md transition-colors whitespace-nowrap"
                   >
                     Вставить перевод
                   </button>
@@ -571,7 +585,7 @@ export const ComparisonPanel: FC<ComparisonPanelProps> = ({
                       href={item.webUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-3.5 py-2 text-sm font-semibold text-[#7A1424] border border-[#7A1424]/50 hover:bg-[#F9EBEF] rounded-md transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1 px-3.5 py-2 text-sm font-semibold text-[#6EE7B7] border border-[#488970] hover:bg-[#184534] rounded-md transition-colors whitespace-nowrap"
                     >
                       <span>Открыть</span>
                       <ExternalLink className="w-3.5 h-3.5" />

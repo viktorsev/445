@@ -24,13 +24,26 @@ function splitShortChunks(text: string, maxLen: number): string[] {
   return chunks;
 }
 
+function getBrowserPair(direction: TranslationDirection): { src: string; tgt: string } {
+  switch (direction) {
+    case 'lv-ru':
+      return { src: 'lv', tgt: 'ru' };
+    case 'ru-en':
+      return { src: 'ru', tgt: 'en' };
+    case 'en-ru':
+      return { src: 'en', tgt: 'ru' };
+    case 'ru-lv':
+    default:
+      return { src: 'ru', tgt: 'lv' };
+  }
+}
+
 async function tryGoogleBrowser(
   text: string,
   direction: TranslationDirection,
   webUrl?: string
 ): Promise<EngineResult | null> {
-  const src = direction === 'lv-ru' ? 'lv' : 'ru';
-  const tgt = direction === 'lv-ru' ? 'ru' : 'lv';
+  const { src, tgt } = getBrowserPair(direction);
   const start = Date.now();
   const chunks = splitShortChunks(text, 1400);
 
@@ -103,8 +116,7 @@ async function tryMicrosoftBrowser(
   direction: TranslationDirection,
   webUrl?: string
 ): Promise<EngineResult | null> {
-  const src = direction === 'lv-ru' ? 'lv' : 'ru';
-  const tgt = direction === 'lv-ru' ? 'ru' : 'lv';
+  const { src, tgt } = getBrowserPair(direction);
   const start = Date.now();
   try {
     const res = await fetch(
@@ -139,8 +151,7 @@ async function tryMyMemoryBrowser(
   direction: TranslationDirection,
   webUrl?: string
 ): Promise<EngineResult | null> {
-  const src = direction === 'lv-ru' ? 'lv' : 'ru';
-  const tgt = direction === 'lv-ru' ? 'ru' : 'lv';
+  const { src, tgt } = getBrowserPair(direction);
   const start = Date.now();
   try {
     const chunks = splitShortChunks(text, 440);

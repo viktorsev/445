@@ -5,6 +5,7 @@ import type {
   TranslationDirection,
   TranslationStyle,
 } from '../types/translator';
+import { expandAbbreviations, expandGrammarLabel } from '../utils/expandAbbreviations';
 
 export interface EngineDisplayConfig {
   id: EngineId;
@@ -17,18 +18,26 @@ export interface EngineDisplayConfig {
 
 export const ENGINE_CONFIGS: EngineDisplayConfig[] = [
   {
+    id: 'gemini',
+    name: 'Google Gemini',
+    shortName: 'Google Gemini',
+    defaultEnabled: true,
+    category: 'ai',
+    description: 'Приоритетный быстрый перевод Google Gemini с учётом стиля и контекста',
+  },
+  {
     id: 'google',
     name: 'Google Translate',
-    shortName: 'Google',
-    defaultEnabled: true,
+    shortName: 'Google Translate',
+    defaultEnabled: false,
     category: 'free',
-    description: 'Бесплатный шлюз Google Translate',
+    description: 'Бесплатный шлюз Google Translate (включите для сравнения)',
   },
   {
     id: 'microsoft',
     name: 'Microsoft Translator',
     shortName: 'Microsoft',
-    defaultEnabled: true,
+    defaultEnabled: false,
     category: 'free',
     description: 'Бесплатный шлюз Microsoft Edge / Azure',
   },
@@ -36,7 +45,7 @@ export const ENGINE_CONFIGS: EngineDisplayConfig[] = [
     id: 'mymemory',
     name: 'MyMemory',
     shortName: 'MyMemory',
-    defaultEnabled: true,
+    defaultEnabled: false,
     category: 'free',
     description: 'Открытая память переводов',
   },
@@ -44,23 +53,15 @@ export const ENGINE_CONFIGS: EngineDisplayConfig[] = [
     id: 'lingva',
     name: 'Lingva Translate',
     shortName: 'Lingva',
-    defaultEnabled: true,
+    defaultEnabled: false,
     category: 'free',
     description: 'Открытый прокси без отслеживания',
-  },
-  {
-    id: 'gemini',
-    name: 'Нейроперевод (Gemini)',
-    shortName: 'Gemini AI',
-    defaultEnabled: true,
-    category: 'ai',
-    description: 'Контекстный нейроперевод с учётом стиля',
   },
   {
     id: 'yandex',
     name: 'Яндекс Переводчик',
     shortName: 'Яндекс',
-    defaultEnabled: true,
+    defaultEnabled: false,
     category: 'external',
     description: 'API при наличии ключа или веб-версия',
   },
@@ -68,9 +69,9 @@ export const ENGINE_CONFIGS: EngineDisplayConfig[] = [
     id: 'hugo',
     name: 'Hugo.lv (Tilde)',
     shortName: 'Hugo.lv',
-    defaultEnabled: true,
+    defaultEnabled: false,
     category: 'external',
-    description: 'Госплатформа Латвии (VIRSIS/KISC или вставка вручную)',
+    description: 'Госплатформа Латвии (для LV — VIRSIS/KISC или вставка вручную)',
   },
   {
     id: 'deepl',
@@ -135,37 +136,114 @@ export const SAMPLE_PHRASES_BY_DIRECTION: Record<
       text: 'Mums šovakar jāpaspēj aiziet līdz jūrai, kamēr vēl nav satumsis. Lai gan vējš ir dzestrs, pastaiga gar krastu noteikti uzlabos garastāvokli.',
     },
   ],
+  'ru-en': [
+    {
+      label: 'Деловое письмо',
+      style: 'formal',
+      text: 'Уважаемые коллеги, просим рассмотреть наше предложение о сотрудничестве и направить ответ до конца недели. В приложении вы найдёте проект соглашения.',
+    },
+    {
+      label: 'Повседневная речь',
+      style: 'conversational',
+      text: 'Извини, я немного задерживаюсь на встречу — попал в пробку в центре. Давай созвонимся через десять минут, если тебе удобно.',
+    },
+    {
+      label: 'Идиомы и стиль',
+      style: 'literary',
+      text: 'Несмотря на прохладный вечер, в старом квартале царила удивительно тёплая атмосфера, и нам совсем не хотелось расходиться по домам.',
+    },
+  ],
+  'en-ru': [
+    {
+      label: 'Business email',
+      style: 'formal',
+      text: 'Dear colleagues, please find attached the revised proposal for our upcoming project. We would appreciate your feedback by the end of the week.',
+    },
+    {
+      label: 'Phrasal verbs',
+      style: 'conversational',
+      text: 'Sorry I am running a bit late—traffic really held me up on the bridge. Could we push the meeting back by fifteen minutes?',
+    },
+    {
+      label: 'Literary nuance',
+      style: 'literary',
+      text: 'Although the wind cut sharply across the harbor, the small bakery stayed warm and inviting, making it impossible not to linger.',
+    },
+  ],
 };
 
 export function getDirectionMeta(direction: TranslationDirection) {
-  if (direction === 'lv-ru') {
-    return {
-      shortLabel: 'LV → RU',
-      sourceLangCode: 'lv' as const,
-      targetLangCode: 'ru' as const,
-      sourceName: 'Латышский',
-      sourceNameGen: 'латышского',
-      sourceNameAcc: 'латышский',
-      targetName: 'Русский',
-      targetNameGen: 'русского',
-      targetNameAcc: 'русский',
-      sourceShort: 'LV',
-      targetShort: 'RU',
-    };
+  switch (direction) {
+    case 'lv-ru':
+      return {
+        shortLabel: 'LV → RU',
+        sourceLangCode: 'lv' as const,
+        targetLangCode: 'ru' as const,
+        sourceName: 'Латышский',
+        sourceNameGen: 'латышского',
+        sourceNameAcc: 'латышский',
+        targetName: 'Русский',
+        targetNameGen: 'русского',
+        targetNameAcc: 'русский',
+        sourceShort: 'LV',
+        targetShort: 'RU',
+        foreignLang: 'lv' as const,
+        foreignNameAcc: 'латышский',
+        foreignAdj: 'латышское',
+      };
+    case 'ru-en':
+      return {
+        shortLabel: 'RU → EN',
+        sourceLangCode: 'ru' as const,
+        targetLangCode: 'en' as const,
+        sourceName: 'Русский',
+        sourceNameGen: 'русского',
+        sourceNameAcc: 'русский',
+        targetName: 'Английский',
+        targetNameGen: 'английского',
+        targetNameAcc: 'английский',
+        sourceShort: 'RU',
+        targetShort: 'EN',
+        foreignLang: 'en' as const,
+        foreignNameAcc: 'английский',
+        foreignAdj: 'английское',
+      };
+    case 'en-ru':
+      return {
+        shortLabel: 'EN → RU',
+        sourceLangCode: 'en' as const,
+        targetLangCode: 'ru' as const,
+        sourceName: 'Английский',
+        sourceNameGen: 'английского',
+        sourceNameAcc: 'английский',
+        targetName: 'Русский',
+        targetNameGen: 'русского',
+        targetNameAcc: 'русский',
+        sourceShort: 'EN',
+        targetShort: 'RU',
+        foreignLang: 'en' as const,
+        foreignNameAcc: 'английский',
+        foreignAdj: 'английское',
+      };
+    case 'ru-lv':
+    default:
+      return {
+        shortLabel: 'RU → LV',
+        sourceLangCode: 'ru' as const,
+        targetLangCode: 'lv' as const,
+        sourceName: 'Русский',
+        sourceNameGen: 'русского',
+        sourceNameAcc: 'русский',
+        targetName: 'Латышский',
+        targetNameGen: 'латышского',
+        targetNameAcc: 'латышский',
+        sourceShort: 'RU',
+        targetShort: 'LV',
+        foreignLang: 'lv' as const,
+        foreignNameAcc: 'латышский',
+        foreignAdj: 'латышское',
+      };
   }
-  return {
-    shortLabel: 'RU → LV',
-    sourceLangCode: 'ru' as const,
-    targetLangCode: 'lv' as const,
-    sourceName: 'Русский',
-    sourceNameGen: 'русского',
-    sourceNameAcc: 'русский',
-    targetName: 'Латышский',
-    targetNameGen: 'латышского',
-    targetNameAcc: 'латышский',
-    sourceShort: 'RU',
-    targetShort: 'LV',
-  };
 }
 
 export function countWords(text: string): number {
@@ -200,39 +278,34 @@ export function exportInterlinearCsv(
   direction: TranslationDirection
 ): void {
   const meta = getDirectionMeta(direction);
+  const includeLiteral = meta.targetLangCode !== 'ru';
   const escape = (val: string) => `"${(val || '').replace(/"/g, '""')}"`;
-  const lines = [
-    [
-      'Предложение',
-      `Оригинал (${meta.sourceShort})`,
-      `Дословно (${meta.targetShort})`,
-      `В итоговом переводе (${meta.targetShort})`,
-      'Начальная форма',
-      'Часть речи',
-      'Грамматическая форма',
-      'Пояснение',
-      'Варианты / синонимы',
-    ]
-      .map(escape)
-      .join(';'),
+  const headers = [
+    'Предложение',
+    `Оригинал (${meta.sourceShort})`,
+    ...(includeLiteral ? [`Дословно (${meta.targetShort})`] : []),
+    `Перевод (${meta.targetShort})`,
+    'Начальная форма',
+    'Часть речи',
+    'Грамматическая форма',
+    'Пояснение',
+    'Варианты / синонимы',
   ];
+  const lines = [headers.map(escape).join(';')];
   interlinear.forEach((sentence, sIdx) => {
     sentence.tokens.forEach((tok) => {
-      lines.push(
-        [
-          String(sIdx + 1),
-          tok.source,
-          tok.literalTarget,
-          tok.bestTarget,
-          tok.baseForm || '',
-          tok.partOfSpeech || '',
-          tok.grammarForm || '',
-          tok.note || '',
-          tok.alternatives || '',
-        ]
-          .map(escape)
-          .join(';')
-      );
+      const row = [
+        String(sIdx + 1),
+        tok.source,
+        ...(includeLiteral ? [tok.literalTarget] : []),
+        tok.bestTarget,
+        tok.baseForm || '',
+        expandGrammarLabel(tok.partOfSpeech),
+        expandGrammarLabel(tok.grammarForm),
+        expandAbbreviations(tok.note),
+        tok.alternatives || '',
+      ];
+      lines.push(row.map(escape).join(';'));
     });
   });
   downloadTextFile(
@@ -262,7 +335,7 @@ export function buildComparisonReportText(
 
   if (data.analysis?.reasoning) {
     lines.push('=== ПОЧЕМУ ВЫБРАН ЭТОТ ВАРИАНТ ===');
-    lines.push(data.analysis.reasoning);
+    lines.push(expandAbbreviations(data.analysis.reasoning));
     lines.push('');
   }
 
@@ -276,7 +349,7 @@ export function buildComparisonReportText(
         lines.push(`Обратный перевод (${meta.sourceShort}): ${score.backTranslation}`);
       }
       if (score?.issues) {
-        lines.push(`Замечания: ${score.issues}`);
+        lines.push(`Замечания: ${expandAbbreviations(score.issues)}`);
       }
     } else {
       lines.push(`\n[${r.name}] — недоступен (${r.note || r.status})`);
@@ -284,11 +357,18 @@ export function buildComparisonReportText(
   }
 
   if (data.analysis && data.analysis.interlinear.length > 0) {
+    const includeLiteral = meta.targetLangCode !== 'ru';
     lines.push('\n=== ПОДСТРОЧНЫЙ ПЕРЕВОД ===');
     data.analysis.interlinear.forEach((sent, idx) => {
       lines.push(`\n${idx + 1}. ${meta.sourceShort}: ${sent.sourceSentence}`);
       lines.push(`   ${meta.targetShort}: ${sent.targetSentence}`);
-      lines.push(`   Дословно: ${sent.literalSentence}`);
+      if (
+        includeLiteral &&
+        sent.literalSentence &&
+        sent.literalSentence.trim().toLowerCase() !== sent.targetSentence.trim().toLowerCase()
+      ) {
+        lines.push(`   Дословно: ${sent.literalSentence}`);
+      }
     });
   }
 

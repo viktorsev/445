@@ -30,9 +30,9 @@ export const HistoryPanel: FC<HistoryPanelProps> = ({
 
   if (items.length === 0) {
     return (
-      <section className="bg-[#FFFFFF] border border-[#BFBFB8] rounded-xl p-10 text-center">
-        <h2 className="text-xl font-bold text-[#000000]">История переводов пуста</h2>
-        <p className="mt-2.5 text-base text-[#3A3A3A] max-w-lg mx-auto leading-relaxed">
+      <section className="bg-[#113025] text-[#F5FAF7] border border-[#2D604D] rounded-xl p-10 text-center">
+        <h2 className="text-xl font-bold text-[#FFFFFF]">История переводов пуста</h2>
+        <p className="mt-2.5 text-base text-[#BBD4C9] max-w-lg mx-auto leading-relaxed">
           Выполненные переводы, оценки сервисов и подстрочные разборы автоматически сохраняются локально в вашем браузере.
         </p>
       </section>
@@ -43,29 +43,29 @@ export const HistoryPanel: FC<HistoryPanelProps> = ({
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold text-[#000000] tracking-tight">
+          <h2 className="text-2xl font-bold text-[#FFFFFF] tracking-tight">
             История переводов
           </h2>
-          <p className="mt-1 text-sm text-[#3A3A3A] tabular-nums">
+          <p className="mt-1 text-sm text-[#BBD4C9] tabular-nums">
             Сохранено локально: {items.length}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           <div className="relative flex-1 sm:w-72">
-            <Search className="w-4 h-4 text-[#4A4A4A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#93B3A5] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Поиск по тексту…"
-              className="w-full pl-9 pr-3 py-2 text-sm text-[#000000] bg-[#FFFFFF] border border-[#8F8F88] rounded-lg focus:outline-none focus:border-[#7A1424]"
+              className="w-full pl-9 pr-3 py-2 text-sm text-[#FFFFFF] placeholder:text-[#7DA090] bg-[#081A14] border border-[#2D604D] rounded-lg focus:outline-none focus:border-[#6EE7B7]"
             />
           </div>
           <button
             type="button"
             onClick={onClearAll}
-            className="px-3.5 py-2 text-sm font-semibold text-[#7F1D1D] hover:bg-[#FEF2F2] rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="px-3.5 py-2 text-sm font-semibold text-[#FCA5A5] hover:bg-[#3B1418] rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             Очистить всё
           </button>
@@ -73,65 +73,73 @@ export const HistoryPanel: FC<HistoryPanelProps> = ({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="bg-[#FFFFFF] border border-[#BFBFB8] rounded-xl p-8 text-center text-base text-[#3A3A3A]">
+        <div className="bg-[#113025] text-[#BBD4C9] border border-[#2D604D] rounded-xl p-8 text-center text-base">
           По запросу «{query}» ничего не найдено.
         </div>
       ) : (
-        <div className="bg-[#FFFFFF] border border-[#BFBFB8] rounded-xl divide-y divide-[#D4D4CE]">
-          {filtered.map((item) => (
-            <div
-              key={item.id}
-              className="p-5 flex flex-col md:flex-row md:items-start md:justify-between gap-4 hover:bg-[#F5F5F2] transition-colors"
-            >
-              <div className="min-w-0 flex-1 space-y-2.5">
-                <div className="text-sm text-[#3A3A3A] flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <span className="font-mono font-medium tabular-nums">{formatTimeShort(item.timestamp)}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-bold text-[#000000]">
-                    {item.direction === 'lv-ru' ? 'LV → RU' : 'RU → LV'}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>Лучший: <strong className="font-semibold text-[#000000]">{item.winnerName}</strong></span>
-                  {item.winnerScore !== null && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono font-semibold text-[#000000] tabular-nums">{item.winnerScore}/100</span>
-                    </>
-                  )}
-                  <span aria-hidden="true">·</span>
-                  <span className="tabular-nums">Сервисов: {item.engineCount}</span>
+        <div className="bg-[#113025] text-[#F5FAF7] border border-[#2D604D] rounded-xl divide-y divide-[#1F4A3B]">
+          {filtered.map((item) => {
+            const dirLabel =
+              item.direction === 'lv-ru'
+                ? 'LV → RU'
+                : item.direction === 'ru-en'
+                  ? 'RU → EN'
+                  : item.direction === 'en-ru'
+                    ? 'EN → RU'
+                    : 'RU → LV';
+            return (
+              <div
+                key={item.id}
+                className="p-5 flex flex-col md:flex-row md:items-start md:justify-between gap-4 hover:bg-[#153B2D] transition-colors"
+              >
+                <div className="min-w-0 flex-1 space-y-2.5">
+                  <div className="text-sm text-[#BBD4C9] flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="font-mono font-medium tabular-nums">{formatTimeShort(item.timestamp)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-bold text-[#6EE7B7]">{dirLabel}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>Лучший: <strong className="font-semibold text-[#FFFFFF]">{item.winnerName}</strong></span>
+                    {item.winnerScore !== null && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono font-semibold text-[#FFFFFF] tabular-nums">{item.winnerScore}/100</span>
+                      </>
+                    )}
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular-nums">Сервисов: {item.engineCount}</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <p className="text-base text-[#BBD4C9] line-clamp-2 leading-relaxed">
+                      {item.sourceText}
+                    </p>
+                    <p className="font-serif text-[18px] font-medium text-[#FFFFFF] line-clamp-2 leading-relaxed">
+                      {item.winnerTranslation}
+                    </p>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <p className="text-base text-[#3A3A3A] line-clamp-2 leading-relaxed">
-                    {item.sourceText}
-                  </p>
-                  <p className="font-serif text-[18px] font-medium text-[#000000] line-clamp-2 leading-relaxed">
-                    {item.winnerTranslation}
-                  </p>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onRestore(item)}
+                    className="inline-flex items-center gap-1 px-3.5 py-2 text-sm font-semibold text-[#F5FAF7] bg-[#0D281F] border border-[#488970] hover:border-[#6EE7B7] hover:bg-[#184534] rounded-md transition-colors whitespace-nowrap"
+                  >
+                    <span>Открыть</span>
+                    <ArrowUpRight className="w-4 h-4 text-[#6EE7B7]" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDelete(item.id)}
+                    aria-label="Удалить запись"
+                    className="p-2 text-[#93B3A5] hover:text-[#FCA5A5] transition-colors rounded-md"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onRestore(item)}
-                  className="inline-flex items-center gap-1 px-3.5 py-2 text-sm font-semibold text-[#000000] bg-[#EBEBE6] border border-[#BFBFB8] hover:border-[#000000] rounded-md transition-colors whitespace-nowrap"
-                >
-                  <span>Открыть</span>
-                  <ArrowUpRight className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDelete(item.id)}
-                  aria-label="Удалить запись"
-                  className="p-2 text-[#4A4A4A] hover:text-[#7F1D1D] transition-colors rounded-md"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

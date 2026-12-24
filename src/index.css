@@ -4,16 +4,16 @@
   --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
   --font-serif: "Source Serif 4", Georgia, "Times New Roman", serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-canvas: #FFFFFF;
-  --color-surface: #FFFFFF;
-  --color-recessed: #EBEBE6;
-  --color-hairline: #BFBFB8;
-  --color-ink: #000000;
-  --color-ink-muted: #3A3A3A;
-  --color-ink-subtle: #4A4A4A;
-  --color-accent: #7A1424;
-  --color-accent-hover: #5E0E1B;
-  --color-accent-soft: #F9EBEF;
+  --color-canvas: #0B221A;
+  --color-surface: #113025;
+  --color-recessed: #081A14;
+  --color-hairline: #2D604D;
+  --color-ink: #F5FAF7;
+  --color-ink-muted: #BBD4C9;
+  --color-ink-subtle: #93B3A5;
+  --color-accent: #1B8A5A;
+  --color-accent-hover: #22A36B;
+  --color-accent-soft: #184534;
 }
 
 @layer base {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FC } from 'react';
 import { Mic, Square, Loader2 } from 'lucide-react';
 
 interface VoiceRecorderButtonProps {
-  lang: 'ru' | 'lv';
+  lang: 'ru' | 'lv' | 'en';
   onTranscript: (text: string) => void;
   onError: (msg: string) => void;
   disabled?: boolean;
@@ -138,9 +138,9 @@ export const VoiceRecorderButton: FC<VoiceRecorderButtonProps> = ({
       <button
         type="button"
         disabled
-        className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-[#262626] bg-[#EBEBE6] border border-[#BFBFB8] rounded-lg whitespace-nowrap shrink-0"
+        className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-[#F5FAF7] bg-[#184534] border border-[#488970] rounded-lg whitespace-nowrap shrink-0"
       >
-        <Loader2 className="w-4 h-4 animate-spin text-[#7A1424]" />
+        <Loader2 className="w-4 h-4 animate-spin text-[#6EE7B7]" />
         <span>Расшифровка…</span>
       </button>
     );
@@ -151,7 +151,7 @@ export const VoiceRecorderButton: FC<VoiceRecorderButtonProps> = ({
       <button
         type="button"
         onClick={handleStop}
-        className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-[#FFFFFF] bg-[#7A1424] hover:bg-[#5E0E1B] rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7A1424]"
+        className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-[#FFFFFF] bg-[#991B1B] hover:bg-[#B91C1C] rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F87171]"
       >
         <Square className="w-3.5 h-3.5 fill-current" />
         <span className="font-mono tabular-nums">Стоп · {formattedTime}</span>
@@ -164,10 +164,16 @@ export const VoiceRecorderButton: FC<VoiceRecorderButtonProps> = ({
       type="button"
       onClick={() => void handleStart()}
       disabled={disabled}
-      title={lang === 'lv' ? 'Записать голос на латышском языке' : 'Записать голос на русском языке'}
-      className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-[#000000] bg-[#FFFFFF] border border-[#8F8F88] hover:border-[#000000] hover:bg-[#EBEBE6]/60 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7A1424]"
+      title={
+        lang === 'lv'
+          ? 'Записать голос на латышском языке'
+          : lang === 'en'
+            ? 'Записать голос на английском языке'
+            : 'Записать голос на русском языке'
+      }
+      className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-[#F5FAF7] bg-[#113025] border border-[#488970] hover:border-[#6EE7B7] hover:bg-[#184534] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6EE7B7]"
     >
-      <Mic className="w-4 h-4 text-[#7A1424]" />
+      <Mic className="w-4 h-4 text-[#6EE7B7]" />
       <span>Голос</span>
     </button>
   );

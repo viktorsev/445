@@ -29,6 +29,7 @@ import {
   getDirectionMeta,
 } from './constants/engines';
 import { retryFailedEnginesInBrowser } from './utils/browserTranslators';
+import { expandAbbreviations } from './utils/expandAbbreviations';
 import type {
   EngineId,
   EngineResult,
@@ -41,9 +42,45 @@ import type {
 const HISTORY_KEY = 'skaidri_translation_history_v1';
 const MAX_HISTORY = 40;
 const MAX_CHARS = 12000;
+const VALID_DIRS: TranslationDirection[] = ['ru-lv', 'lv-ru', 'ru-en', 'en-ru'];
+
+const DIRECTION_BUTTONS: Array<{ id: TranslationDirection; label: string }> = [
+  { id: 'ru-lv', label: 'RU → LV' },
+  { id: 'lv-ru', label: 'LV → RU' },
+  { id: 'ru-en', label: 'RU → EN' },
+  { id: 'en-ru', label: 'EN → RU' },
+];
 
 interface ProviderStatusMap {
   [key: string]: { configured: boolean; note: string };
+}
+
+function normalizeDirection(val: unknown): TranslationDirection {
+  return VALID_DIRS.includes(val as TranslationDirection)
+    ? (val as TranslationDirection)
+    : 'ru-lv';
+}
+
+function pluralizeWords(count: number): string {
+  const abs = Math.abs(count) % 100;
+  const last = abs % 10;
+  if (abs >= 11 && abs <= 19) return `${count} слов`;
+  if (last === 1) return `${count} слово`;
+  if (last >= 2 && last <= 4) return `${count} слова`;
+  return `${count} слов`;
+}
+
+function getOppositeDirection(dir: TranslationDirection): TranslationDirection {
+  switch (dir) {
+    case 'ru-lv':
+      return 'lv-ru';
+    case 'lv-ru':
+      return 'ru-lv';
+    case 'ru-en':
+      return 'en-ru';
+    case 'en-ru':
+      return 'ru-en';
+  }
 }
 
 function loadHistory(): HistoryItem[] {
@@ -54,7 +91,7 @@ function loadHistory(): HistoryItem[] {
     if (!Array.isArray(parsed)) return [];
     return parsed.slice(0, MAX_HISTORY).map((item) => ({
       ...item,
-      direction: item.direction === 'lv-ru' ? 'lv-ru' : 'ru-lv',
+      direction: normalizeDirection(item.direction),
     }));
   } catch {
     return [];
@@ -67,6 +104,7 @@ export default function App() {
   const [sourceText, setSourceText] = useState('');
   const [sourceInspectMode, setSourceInspectMode] = useState(false);
   const [style, setStyle] = useState<TranslationStyle>('neutral');
+  // Priority default: Google Gemini alone for fastest translation; other services can be toggled on anytime
   const [enabledEngines, setEnabledEngines] = useState<EngineId[]>(
     ENGINE_CONFIGS.filter((e) => e.defaultEnabled).map((e) => e.id)
   );
@@ -94,6 +132,7 @@ export default function App() {
   const audioInputRef = useRef<HTMLInputElement | null>(null);
 
   const dirMeta = getDirectionMeta(direction);
+  const isSourceForeign = dirMeta.sourceLangCode !== 'ru';
   const samplePhrases = SAMPLE_PHRASES_BY_DIRECTION[direction];
 
   useEffect(() => {
@@ -104,7 +143,7 @@ export default function App() {
         if (active && data.providers) setProviderStatus(data.providers);
       })
       .catch(() => {
-        // Non-fatal: defaults remain usable
+        // Non-fatal
       });
     return () => {
       active = false;
@@ -146,7 +185,7 @@ export default function App() {
   };
 
   const handleSwapDirection = () => {
-    const nextDir: TranslationDirection = direction === 'ru-lv' ? 'lv-ru' : 'ru-lv';
+    const nextDir = getOppositeDirection(direction);
     setDirection(nextDir);
     setSourceInspectMode(false);
     if (activeTranslation.trim()) {
@@ -163,7 +202,7 @@ export default function App() {
   const applyResponse = (data: TranslateResponse, saveToHistory = true) => {
     const safeData: TranslateResponse = {
       ...data,
-      direction: data.direction === 'lv-ru' ? 'lv-ru' : 'ru-lv',
+      direction: normalizeDirection(data.direction),
     };
     setResponse(safeData);
     setDirection(safeData.direction);
@@ -416,7 +455,7 @@ export default function App() {
     }
   };
 
-  const handleSpeak = async (text: string, lang: 'ru' | 'lv') => {
+  const handleSpeak = async (text: string, lang: 'ru' | 'lv' | 'en') => {
     if (!text.trim()) return;
     if (audioRef.current) {
       audioRef.current.pause();
@@ -442,7 +481,7 @@ export default function App() {
         if ('speechSynthesis' in window) {
           window.speechSynthesis.cancel();
           const utter = new SpeechSynthesisUtterance(text.slice(0, 800));
-          utter.lang = lang === 'ru' ? 'ru-RU' : 'lv-LV';
+          utter.lang = lang === 'ru' ? 'ru-RU' : lang === 'en' ? 'en-US' : 'lv-LV';
           utter.onend = () => setIsPlayingTts(false);
           utter.onerror = () => setIsPlayingTts(false);
           window.speechSynthesis.speak(utter);
@@ -469,9 +508,10 @@ export default function App() {
   };
 
   const handleRestoreHistory = (item: HistoryItem) => {
-    const dir: TranslationDirection = item.direction === 'lv-ru' ? 'lv-ru' : 'ru-lv';
+    const dir = normalizeDirection(item.direction);
     setDirection(dir);
     setSourceText(item.sourceText);
+    setSourceInspectMode(false);
     setStyle(item.style);
     setImportMeta(null);
     setErrorMsg(null);
@@ -492,9 +532,18 @@ export default function App() {
 
   const activeResponseDir: TranslationDirection = response?.direction || direction;
   const activeResponseDirMeta = getDirectionMeta(activeResponseDir);
+  const isRespTargetForeign = activeResponseDirMeta.targetLangCode !== 'ru';
+  const isRespSourceForeign = activeResponseDirMeta.sourceLangCode !== 'ru';
+
+  const sourcePlaceholder =
+    direction === 'lv-ru'
+      ? 'Ievadiet tekstu latviešu valodā, ievelciet Word (.docx), PDF, ODT, RTF, TXT failu vai ierakstiet balsi…'
+      : direction === 'en-ru'
+        ? 'Enter English text, drop a Word (.docx), PDF, ODT, RTF, TXT file, image, or record speech…'
+        : 'Введите русский текст, перетащите сюда файл Word (.docx), PDF, ODT, RTF, TXT, фото или запишите речь голосом…';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FFFFFF] text-[#000000]">
+    <div className="min-h-screen flex flex-col bg-[#0B221A] text-[#F5FAF7]">
       <Header
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -508,7 +557,7 @@ export default function App() {
         {errorMsg && (
           <div
             role="alert"
-            className="mb-5 flex items-start justify-between gap-3 px-4 py-3.5 text-[15px] font-medium text-[#7F1D1D] bg-[#FEF2F2] border border-[#FCA5A5] rounded-xl"
+            className="mb-5 flex items-start justify-between gap-3 px-4 py-3.5 text-[15px] font-medium text-[#FECACA] bg-[#3B1418] border border-[#B91C1C] rounded-xl"
           >
             <div className="flex items-start gap-2.5">
               <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
@@ -518,7 +567,7 @@ export default function App() {
               type="button"
               onClick={() => setErrorMsg(null)}
               aria-label="Закрыть сообщение"
-              className="p-0.5 text-[#7F1D1D] hover:text-[#000000]"
+              className="p-0.5 text-[#FECACA] hover:text-[#FFFFFF]"
             >
               <X className="w-4 h-4" />
             </button>
@@ -530,11 +579,11 @@ export default function App() {
             {/* Title + Direction Switcher Row */}
             <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
               <div>
-                <h1 className="text-[28px] sm:text-[34px] font-bold tracking-tight text-[#000000] text-balance leading-tight">
+                <h1 className="text-[28px] sm:text-[34px] font-bold tracking-tight text-[#FFFFFF] text-balance leading-tight">
                   Перевод {dirMeta.sourceNameGen} на {dirMeta.targetNameAcc}
                 </h1>
-                <p className="mt-1.5 text-[15px] text-[#3A3A3A]">
-                  Одновременный запрос к Google, Microsoft, MyMemory, Lingva, Gemini AI и ручная проверка в Hugo.lv и Яндекс с подстрочным разбором.
+                <p className="mt-1.5 text-[15px] text-[#BBD4C9]">
+                  Приоритетный быстрый перевод Google Gemini с подробным подстрочным разбором и словарём при наведении. Другие сервисы включаются ниже для сравнения.
                 </p>
               </div>
 
@@ -542,38 +591,30 @@ export default function App() {
                 <div
                   role="group"
                   aria-label="Направление перевода"
-                  className="inline-flex items-center gap-0.5 p-1 bg-[#EBEBE6] border border-[#BFBFB8] rounded-lg"
+                  className="inline-flex flex-wrap items-center gap-0.5 p-1 bg-[#081A14] border border-[#2D604D] rounded-lg"
                 >
-                  <button
-                    type="button"
-                    onClick={() => handleSelectDirection('ru-lv')}
-                    className={`px-3.5 py-2 text-sm font-semibold rounded-md transition-colors whitespace-nowrap ${
-                      direction === 'ru-lv'
-                        ? 'bg-[#FFFFFF] text-[#000000] shadow-xs'
-                        : 'text-[#3A3A3A] hover:text-[#000000]'
-                    }`}
-                  >
-                    Русский → Латышский
-                  </button>
+                  {DIRECTION_BUTTONS.map((btn) => (
+                    <button
+                      key={btn.id}
+                      type="button"
+                      onClick={() => handleSelectDirection(btn.id)}
+                      className={`px-3.5 py-2 text-sm font-semibold rounded-md transition-colors whitespace-nowrap ${
+                        direction === btn.id
+                          ? 'bg-[#184534] text-[#6EE7B7]'
+                          : 'text-[#BBD4C9] hover:text-[#FFFFFF]'
+                      }`}
+                    >
+                      {btn.label}
+                    </button>
+                  ))}
                   <button
                     type="button"
                     onClick={handleSwapDirection}
-                    title="Поменять языки местами (и перенести перевод в поле ввода)"
+                    title="Поменять языки текущей пары местами"
                     aria-label="Поменять языки местами"
-                    className="p-2 text-[#7A1424] hover:bg-[#FFFFFF] rounded-md transition-colors shrink-0"
+                    className="p-2 text-[#6EE7B7] hover:bg-[#184534] rounded-md transition-colors shrink-0"
                   >
                     <ArrowLeftRight className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectDirection('lv-ru')}
-                    className={`px-3.5 py-2 text-sm font-semibold rounded-md transition-colors whitespace-nowrap ${
-                      direction === 'lv-ru'
-                        ? 'bg-[#FFFFFF] text-[#000000] shadow-xs'
-                        : 'text-[#3A3A3A] hover:text-[#000000]'
-                    }`}
-                  >
-                    Латышский → Русский
                   </button>
                 </div>
               </div>
@@ -589,40 +630,40 @@ export default function App() {
                 }}
                 onDragLeave={() => setIsDragging(false)}
                 onDrop={handleDrop}
-                className={`flex flex-col bg-[#FFFFFF] rounded-xl border transition-colors min-h-[380px] ${
+                className={`flex flex-col bg-[#113025] text-[#F5FAF7] rounded-xl border transition-colors min-h-[380px] ${
                   isDragging
-                    ? 'border-[#7A1424] border-2 bg-[#F9EBEF]/30'
-                    : 'border-[#BFBFB8]'
+                    ? 'border-[#6EE7B7] border-2 bg-[#163F30]'
+                    : 'border-[#2D604D]'
                 }`}
               >
-                <div className="px-5 py-3.5 border-b border-[#BFBFB8] flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-sm font-bold text-[#000000] flex items-center gap-2 min-w-0">
+                <div className="px-5 py-3.5 border-b border-[#2D604D] flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-sm font-bold text-[#FFFFFF] flex items-center gap-2 min-w-0">
                     <span className="whitespace-nowrap">
                       {dirMeta.sourceName} ({dirMeta.sourceShort})
                     </span>
                     {importMeta && (
                       <>
-                        <span aria-hidden="true" className="text-[#4A4A4A] font-normal">·</span>
-                        <span className="font-medium text-[#3A3A3A] truncate max-w-[180px]" title={importMeta}>
+                        <span aria-hidden="true" className="text-[#488970] font-normal">·</span>
+                        <span className="font-medium text-[#BBD4C9] truncate max-w-[180px]" title={importMeta}>
                           {importMeta}
                         </span>
                       </>
                     )}
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
-                    {direction === 'lv-ru' && sourceText.trim().length > 0 && (
+                    {isSourceForeign && sourceText.trim().length > 0 && (
                       <div
                         role="group"
-                        aria-label="Режим латышского поля ввода"
-                        className="inline-flex items-center gap-0.5 p-0.5 bg-[#EBEBE6] border border-[#BFBFB8] rounded-md"
+                        aria-label="Режим поля ввода"
+                        className="inline-flex items-center gap-0.5 p-0.5 bg-[#081A14] border border-[#2D604D] rounded-md"
                       >
                         <button
                           type="button"
                           onClick={() => setSourceInspectMode(false)}
                           className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
                             !sourceInspectMode
-                              ? 'bg-[#FFFFFF] text-[#000000] shadow-xs'
-                              : 'text-[#3A3A3A] hover:text-[#000000]'
+                              ? 'bg-[#184534] text-[#FFFFFF]'
+                              : 'text-[#BBD4C9] hover:text-[#FFFFFF]'
                           }`}
                         >
                           Правка
@@ -632,29 +673,30 @@ export default function App() {
                           onClick={() => setSourceInspectMode(true)}
                           className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
                             sourceInspectMode
-                              ? 'bg-[#FFFFFF] text-[#7A1424] shadow-xs'
-                              : 'text-[#3A3A3A] hover:text-[#000000]'
+                              ? 'bg-[#184534] text-[#6EE7B7]'
+                              : 'text-[#BBD4C9] hover:text-[#FFFFFF]'
                           }`}
                         >
                           Словарь
                         </button>
                       </div>
                     )}
-                    <span className="font-mono text-sm text-[#3A3A3A] tabular-nums whitespace-nowrap">
-                      {sourceWords} сл. · {sourceText.length}/{MAX_CHARS}
+                    <span className="font-mono text-sm text-[#BBD4C9] tabular-nums whitespace-nowrap">
+                      {pluralizeWords(sourceWords)} · {sourceText.length}/{MAX_CHARS}
                     </span>
                   </div>
                 </div>
 
                 <div className="relative flex-1 flex flex-col">
-                  {direction === 'lv-ru' && sourceInspectMode && sourceText.trim().length > 0 ? (
-                    <div className="flex-1 w-full p-5 bg-[#FFFFFF] overflow-y-auto min-h-[240px]">
+                  {isSourceForeign && sourceInspectMode && sourceText.trim().length > 0 ? (
+                    <div className="flex-1 w-full p-5 bg-[#0B221A]/60 overflow-y-auto min-h-[240px]">
                       <LatvianInteractiveText
                         text={sourceText}
-                        className="font-serif text-[22px] leading-[1.55] font-medium text-[#000000] whitespace-pre-wrap"
+                        lang={dirMeta.foreignLang}
+                        className="font-serif text-[22px] leading-[1.55] font-medium text-[#FFFFFF] whitespace-pre-wrap"
                       />
-                      <p className="mt-4 pt-3 border-t border-[#D4D4CE] text-xs font-medium text-[#525252]">
-                        Наведите мышкой на латышское слово — покажем все варианты перевода на русский. Нажмите «Правка», чтобы изменить текст.
+                      <p className="mt-4 pt-3 border-t border-[#2D604D] text-xs font-medium text-[#93B3A5]">
+                        Наведите мышкой на {dirMeta.foreignAdj} слово — покажем все варианты перевода на русский. Нажмите «Правка», чтобы изменить текст.
                       </p>
                     </div>
                   ) : (
@@ -665,24 +707,20 @@ export default function App() {
                           setSourceText(e.target.value);
                         }
                       }}
-                      placeholder={
-                        direction === 'lv-ru'
-                          ? 'Ievadiet tekstu latviešu valodā, ievelciet Word (.docx), PDF, ODT, RTF, TXT failu vai ierakstiet balsi…'
-                          : 'Введите русский текст, перетащите сюда файл Word (.docx), PDF, ODT, RTF, TXT, фото или запишите речь голосом…'
-                      }
-                      className="flex-1 w-full p-5 font-serif text-[22px] leading-[1.55] font-medium text-[#000000] placeholder:text-[#595959] placeholder:font-sans placeholder:text-[15px] placeholder:font-normal bg-[#FFFFFF] resize-none focus:outline-none min-h-[240px]"
+                      placeholder={sourcePlaceholder}
+                      className="flex-1 w-full p-5 font-serif text-[22px] leading-[1.55] font-medium text-[#FFFFFF] placeholder:text-[#7DA090] placeholder:font-sans placeholder:text-[15px] placeholder:font-normal bg-transparent resize-none focus:outline-none min-h-[240px]"
                     />
                   )}
                   {isImportingFile && (
-                    <div className="absolute inset-0 bg-[#FFFFFF]/90 flex items-center justify-center gap-2.5 text-base font-semibold text-[#000000]">
-                      <Loader2 className="w-5 h-5 animate-spin text-[#7A1424]" />
+                    <div className="absolute inset-0 bg-[#0B221A]/90 flex items-center justify-center gap-2.5 text-base font-semibold text-[#FFFFFF]">
+                      <Loader2 className="w-5 h-5 animate-spin text-[#6EE7B7]" />
                       <span>Извлекаем текст…</span>
                     </div>
                   )}
                 </div>
 
                 {/* Source Input Toolbar */}
-                <div className="px-4 py-3 border-t border-[#BFBFB8] bg-[#FFFFFF] rounded-b-xl flex flex-wrap items-center justify-between gap-2">
+                <div className="px-4 py-3 border-t border-[#2D604D] bg-[#0D281F] rounded-b-xl flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <VoiceRecorderButton
                       lang={dirMeta.sourceLangCode}
@@ -707,9 +745,9 @@ export default function App() {
                       type="button"
                       onClick={() => docInputRef.current?.click()}
                       disabled={isImportingFile}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#000000] bg-[#FFFFFF] border border-[#8F8F88] hover:border-[#000000] hover:bg-[#EBEBE6]/60 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#F5FAF7] bg-[#113025] border border-[#488970] hover:border-[#6EE7B7] hover:bg-[#184534] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
                     >
-                      <FileUp className="w-4 h-4 text-[#262626]" />
+                      <FileUp className="w-4 h-4 text-[#6EE7B7]" />
                       <span>Word / PDF / файл</span>
                     </button>
 
@@ -725,9 +763,9 @@ export default function App() {
                       onClick={() => audioInputRef.current?.click()}
                       disabled={isImportingFile}
                       title="Загрузить аудиозапись для расшифровки"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#000000] bg-[#FFFFFF] border border-[#8F8F88] hover:border-[#000000] hover:bg-[#EBEBE6]/60 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#F5FAF7] bg-[#113025] border border-[#488970] hover:border-[#6EE7B7] hover:bg-[#184534] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
                     >
-                      <AudioLines className="w-4 h-4 text-[#262626]" />
+                      <AudioLines className="w-4 h-4 text-[#6EE7B7]" />
                       <span>Аудио</span>
                     </button>
                   </div>
@@ -740,7 +778,7 @@ export default function App() {
                         setSourceInspectMode(false);
                         setImportMeta(null);
                       }}
-                      className="px-3 py-1.5 text-sm font-semibold text-[#3A3A3A] hover:text-[#000000] transition-colors whitespace-nowrap"
+                      className="px-3 py-1.5 text-sm font-semibold text-[#BBD4C9] hover:text-[#FFFFFF] transition-colors whitespace-nowrap"
                     >
                       Очистить
                     </button>
@@ -749,16 +787,16 @@ export default function App() {
               </section>
 
               {/* RIGHT: Best Selected Translation */}
-              <section className="flex flex-col bg-[#FFFFFF] border border-[#BFBFB8] rounded-xl min-h-[380px]">
-                <div className="px-5 py-3.5 border-b border-[#BFBFB8] flex items-center justify-between gap-3">
+              <section className="flex flex-col bg-[#113025] text-[#F5FAF7] border border-[#2D604D] rounded-xl min-h-[380px]">
+                <div className="px-5 py-3.5 border-b border-[#2D604D] flex items-center justify-between gap-3">
                   <div className="text-sm flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                    <span className="font-bold text-[#000000] whitespace-nowrap">
+                    <span className="font-bold text-[#FFFFFF] whitespace-nowrap">
                       {dirMeta.targetName} ({dirMeta.targetShort})
                     </span>
                     {activeEngineName && (
                       <>
-                        <span aria-hidden="true" className="text-[#4A4A4A]">·</span>
-                        <span className="font-semibold text-[#7A1424] truncate">
+                        <span aria-hidden="true" className="text-[#488970]">·</span>
+                        <span className="font-semibold text-[#6EE7B7] truncate">
                           {activeEngineId === 'composite'
                             ? 'Уточнённый вариант'
                             : activeEngineName}
@@ -767,8 +805,8 @@ export default function App() {
                     )}
                     {winnerScoreObj && activeEngineId !== 'composite' && (
                       <>
-                        <span aria-hidden="true" className="text-[#4A4A4A]">·</span>
-                        <span className="font-mono font-bold text-[#000000] tabular-nums">
+                        <span aria-hidden="true" className="text-[#488970]">·</span>
+                        <span className="font-mono font-bold text-[#FFFFFF] tabular-nums">
                           {winnerScoreObj.overallScore}/100
                         </span>
                       </>
@@ -776,8 +814,8 @@ export default function App() {
                   </div>
 
                   {activeTranslation && (
-                    <span className="font-mono text-sm text-[#3A3A3A] tabular-nums whitespace-nowrap shrink-0">
-                      {countWords(activeTranslation)} сл.
+                    <span className="font-mono text-sm text-[#BBD4C9] tabular-nums whitespace-nowrap shrink-0">
+                      {pluralizeWords(countWords(activeTranslation))}
                     </span>
                   )}
                 </div>
@@ -785,43 +823,47 @@ export default function App() {
                 <div className="flex-1 p-5 flex flex-col">
                   {isTranslating ? (
                     <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center py-8">
-                      <Loader2 className="w-7 h-7 animate-spin text-[#7A1424]" />
+                      <Loader2 className="w-7 h-7 animate-spin text-[#6EE7B7]" />
                       <div className="space-y-1">
-                        <p className="text-base font-semibold text-[#000000]">
-                          Запрашиваем сервисы и сравниваем переводы…
+                        <p className="text-base font-semibold text-[#FFFFFF]">
+                          {enabledEngines.length === 1 && enabledEngines[0] === 'gemini'
+                            ? 'Google Gemini переводит и строит подстрочник…'
+                            : 'Запрашиваем сервисы и сравниваем переводы…'}
                         </p>
-                        <p className="text-sm text-[#3A3A3A]">
-                          Выбираем максимально близкий к оригиналу вариант и строим подстрочник
+                        <p className="text-sm text-[#BBD4C9]">
+                          Готовим точный перевод и подробный разбор предложений
                         </p>
                       </div>
                     </div>
                   ) : activeTranslation ? (
                     <>
-                      {activeResponseDir === 'ru-lv' ? (
+                      {isRespTargetForeign ? (
                         <div className="flex-1 flex flex-col">
                           <LatvianInteractiveText
                             text={activeTranslation}
-                            className="font-serif text-[23px] leading-[1.55] font-medium text-[#000000] whitespace-pre-wrap"
+                            lang={activeResponseDirMeta.foreignLang}
+                            className="font-serif text-[23px] leading-[1.55] font-medium text-[#FFFFFF] whitespace-pre-wrap"
                           />
-                          <p className="mt-3 text-xs font-medium text-[#525252]">
-                            Наведите мышкой на латышское слово — покажем все варианты перевода на русский
+                          <p className="mt-3 text-xs font-medium text-[#93B3A5]">
+                            Наведите мышкой на {activeResponseDirMeta.foreignAdj} слово — покажем все варианты перевода на русский
                           </p>
                         </div>
                       ) : (
-                        <p className="font-serif text-[23px] leading-[1.55] font-medium text-[#000000] whitespace-pre-wrap flex-1">
+                        <p className="font-serif text-[23px] leading-[1.55] font-medium text-[#FFFFFF] whitespace-pre-wrap flex-1">
                           {activeTranslation}
                         </p>
                       )}
 
                       {response?.analysis?.winnerBackTranslation && activeEngineId === response.analysis.winnerId && (
-                        <div className="mt-5 pt-3 border-t border-[#D4D4CE] text-sm text-[#3A3A3A] leading-relaxed">
-                          <span className="font-semibold text-[#000000]">
+                        <div className="mt-5 pt-3 border-t border-[#2D604D] text-sm text-[#BBD4C9] leading-relaxed">
+                          <span className="font-semibold text-[#FFFFFF]">
                             Обратный перевод ({activeResponseDirMeta.sourceShort}):{' '}
                           </span>
-                          {activeResponseDir === 'lv-ru' ? (
+                          {isRespSourceForeign ? (
                             <LatvianInteractiveText
                               text={response.analysis.winnerBackTranslation}
-                              className="text-[#3A3A3A]"
+                              lang={activeResponseDirMeta.foreignLang}
+                              className="text-[#BBD4C9]"
                             />
                           ) : (
                             response.analysis.winnerBackTranslation
@@ -830,9 +872,9 @@ export default function App() {
                       )}
 
                       {response?.analysis?.recommendedComposite && (
-                        <div className="mt-3 pt-3 border-t border-[#D4D4CE] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-sm">
-                          <span className="text-[#3A3A3A]">
-                            Доступен уточнённый объединённый вариант с правкой мелких неточностей.
+                        <div className="mt-3 pt-3 border-t border-[#2D604D] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-sm">
+                          <span className="text-[#BBD4C9]">
+                            Доступен уточнённый вариант с правкой мелких неточностей.
                           </span>
                           <button
                             type="button"
@@ -842,7 +884,7 @@ export default function App() {
                               setActiveTranslation(response.analysis.recommendedComposite);
                               setActiveEngineName('Уточнённый вариант');
                             }}
-                            className="font-bold text-[#7A1424] hover:underline whitespace-nowrap shrink-0 text-left"
+                            className="font-bold text-[#6EE7B7] hover:underline whitespace-nowrap shrink-0 text-left"
                           >
                             Применить уточнённый
                           </button>
@@ -851,29 +893,29 @@ export default function App() {
                     </>
                   ) : (
                     <div className="flex-1 flex flex-col items-center justify-center text-center py-8 px-4">
-                      <p className="text-base font-bold text-[#000000]">
+                      <p className="text-base font-bold text-[#FFFFFF]">
                         Здесь появится наиболее точный перевод
                       </p>
-                      <p className="mt-2 text-sm text-[#3A3A3A] max-w-sm leading-relaxed">
-                        Мы сравним ответы всех доступных сервисов по смыслу, грамматике и естественности и автоматически выберем лучший.
+                      <p className="mt-2 text-sm text-[#BBD4C9] max-w-sm leading-relaxed">
+                        По умолчанию переводит быстрый Google Gemini. При необходимости включите другие сервисы ниже для сравнения вариантов.
                       </p>
                     </div>
                   )}
                 </div>
 
                 {/* Output Toolbar */}
-                <div className="px-4 py-3 border-t border-[#BFBFB8] bg-[#FFFFFF] rounded-b-xl flex flex-wrap items-center justify-between gap-2">
+                <div className="px-4 py-3 border-t border-[#2D604D] bg-[#0D281F] rounded-b-xl flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       disabled={!activeTranslation || isPlayingTts}
                       onClick={() => void handleSpeak(activeTranslation, activeResponseDirMeta.targetLangCode)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#000000] bg-[#FFFFFF] border border-[#8F8F88] hover:border-[#000000] disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#F5FAF7] bg-[#113025] border border-[#488970] hover:border-[#6EE7B7] hover:bg-[#184534] disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap"
                     >
                       {isPlayingTts ? (
-                        <Loader2 className="w-4 h-4 animate-spin text-[#7A1424]" />
+                        <Loader2 className="w-4 h-4 animate-spin text-[#6EE7B7]" />
                       ) : (
-                        <Volume2 className="w-4 h-4 text-[#262626]" />
+                        <Volume2 className="w-4 h-4 text-[#6EE7B7]" />
                       )}
                       <span>Озвучить</span>
                     </button>
@@ -882,12 +924,12 @@ export default function App() {
                       type="button"
                       disabled={!activeTranslation}
                       onClick={() => void handleCopy('best', activeTranslation)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#000000] bg-[#FFFFFF] border border-[#8F8F88] hover:border-[#000000] disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#F5FAF7] bg-[#113025] border border-[#488970] hover:border-[#6EE7B7] hover:bg-[#184534] disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap"
                     >
                       {copiedKey === 'best' ? (
-                        <Check className="w-4 h-4 text-[#166534]" />
+                        <Check className="w-4 h-4 text-[#6EE7B7]" />
                       ) : (
-                        <Copy className="w-4 h-4 text-[#262626]" />
+                        <Copy className="w-4 h-4 text-[#6EE7B7]" />
                       )}
                       <span>{copiedKey === 'best' ? 'Скопировано' : 'Копировать'}</span>
                     </button>
@@ -902,40 +944,43 @@ export default function App() {
                           buildComparisonReportText(response, activeTranslation, activeEngineName)
                         );
                       }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#000000] bg-[#FFFFFF] border border-[#8F8F88] hover:border-[#000000] disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-[#F5FAF7] bg-[#113025] border border-[#488970] hover:border-[#6EE7B7] hover:bg-[#184534] disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap"
                     >
-                      <Download className="w-4 h-4 text-[#262626]" />
+                      <Download className="w-4 h-4 text-[#6EE7B7]" />
                       <span>Отчёт .txt</span>
                     </button>
                   </div>
 
-                  <a
-                    href="https://hugo.lv/en"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-sm font-semibold text-[#262626] hover:text-[#7A1424] transition-colors whitespace-nowrap"
-                  >
-                    <span>Hugo.lv</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
+                  {dirMeta.foreignLang === 'lv' && (
+                    <a
+                      href="https://hugo.lv/en"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-sm font-semibold text-[#BBD4C9] hover:text-[#6EE7B7] transition-colors whitespace-nowrap"
+                    >
+                      <span>Hugo.lv</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
                 </div>
               </section>
             </div>
 
             {/* Sample Phrases Line */}
             <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-1 text-sm">
-              <span className="text-[#3A3A3A] font-medium">Примеры ({dirMeta.shortLabel}):</span>
+              <span className="text-[#BBD4C9] font-medium">Примеры ({dirMeta.shortLabel}):</span>
               {samplePhrases.map((sample) => (
                 <button
                   key={sample.label}
                   type="button"
                   onClick={() => {
                     setSourceText(sample.text);
+                    setSourceInspectMode(false);
                     setStyle(sample.style);
                     setImportMeta(null);
                     setErrorMsg(null);
                   }}
-                  className="font-semibold text-[#262626] hover:text-[#7A1424] underline underline-offset-4 decoration-[#8F8F88] hover:decoration-[#7A1424] transition-colors whitespace-nowrap"
+                  className="font-semibold text-[#6EE7B7] hover:text-[#FFFFFF] underline underline-offset-4 decoration-[#488970] hover:decoration-[#FFFFFF] transition-colors whitespace-nowrap"
                 >
                   {sample.label}
                 </button>
@@ -943,11 +988,11 @@ export default function App() {
             </div>
 
             {/* Control Bar */}
-            <section className="bg-[#FFFFFF] border border-[#BFBFB8] rounded-xl p-5 space-y-4">
+            <section className="bg-[#113025] border border-[#2D604D] rounded-xl p-5 space-y-4">
               <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold text-[#000000] mr-1">Стиль:</span>
-                  <div className="inline-flex flex-wrap items-center gap-0.5 p-1 bg-[#EBEBE6] border border-[#BFBFB8] rounded-lg">
+                  <span className="text-sm font-semibold text-[#FFFFFF] mr-1">Стиль:</span>
+                  <div className="inline-flex flex-wrap items-center gap-0.5 p-1 bg-[#081A14] border border-[#2D604D] rounded-lg">
                     {STYLE_OPTIONS.map((opt) => (
                       <button
                         key={opt.value}
@@ -956,8 +1001,8 @@ export default function App() {
                         onClick={() => setStyle(opt.value)}
                         className={`px-3.5 py-1.5 text-sm font-semibold rounded-md transition-colors whitespace-nowrap ${
                           style === opt.value
-                            ? 'bg-[#FFFFFF] text-[#000000] shadow-xs'
-                            : 'text-[#3A3A3A] hover:text-[#000000]'
+                            ? 'bg-[#184534] text-[#FFFFFF]'
+                            : 'text-[#BBD4C9] hover:text-[#FFFFFF]'
                         }`}
                       >
                         {opt.label}
@@ -970,7 +1015,7 @@ export default function App() {
                   type="button"
                   onClick={() => void handleTranslate()}
                   disabled={isTranslating || !sourceText.trim()}
-                  className="inline-flex items-center justify-center gap-2 px-7 py-3 text-base font-bold text-[#FFFFFF] bg-[#7A1424] hover:bg-[#5E0E1B] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7A1424]"
+                  className="inline-flex items-center justify-center gap-2 px-7 py-3 text-base font-bold text-[#FFFFFF] bg-[#1B8A5A] hover:bg-[#22A36B] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6EE7B7]"
                 >
                   {isTranslating ? (
                     <>
@@ -978,13 +1023,13 @@ export default function App() {
                       <span>Переводим…</span>
                     </>
                   ) : (
-                    <span>Перевести и сравнить ({dirMeta.shortLabel})</span>
+                    <span>Перевести ({dirMeta.shortLabel})</span>
                   )}
                 </button>
               </div>
 
-              <div className="pt-3.5 border-t border-[#BFBFB8] flex flex-wrap items-center gap-2">
-                <span className="text-sm font-semibold text-[#000000] mr-1">Сервисы:</span>
+              <div className="pt-3.5 border-t border-[#2D604D] flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold text-[#FFFFFF] mr-1">Сервисы:</span>
                 {ENGINE_CONFIGS.map((engine) => {
                   const active = enabledEngines.includes(engine.id);
                   const status = providerStatus[engine.id];
@@ -998,11 +1043,12 @@ export default function App() {
                       aria-pressed={active}
                       className={`px-3.5 py-1.5 text-sm font-semibold rounded-md border transition-colors whitespace-nowrap ${
                         active
-                          ? 'bg-[#F9EBEF] border-[#7A1424] text-[#7A1424]'
-                          : 'bg-[#FFFFFF] border-[#8F8F88] text-[#262626] hover:border-[#000000]'
+                          ? 'bg-[#184534] border-[#6EE7B7] text-[#6EE7B7]'
+                          : 'bg-[#0B221A] border-[#356D57] text-[#BBD4C9] hover:border-[#6EE7B7] hover:text-[#FFFFFF]'
                       }`}
                     >
                       {engine.shortName}
+                      {engine.id === 'gemini' ? ' ★' : ''}
                     </button>
                   );
                 })}
@@ -1012,15 +1058,15 @@ export default function App() {
             {/* Quick Summary Results Below Workbench */}
             {response && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
-                <section className="flex flex-col bg-[#FFFFFF] border border-[#BFBFB8] rounded-xl p-6">
-                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#BFBFB8]">
-                    <h2 className="text-base font-bold text-[#000000]">
-                      Рейтинг сервисов
+                <section className="flex flex-col bg-[#113025] text-[#F5FAF7] border border-[#2D604D] rounded-xl p-6">
+                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#2D604D]">
+                    <h2 className="text-base font-bold text-[#FFFFFF]">
+                      Оценка перевода
                     </h2>
                     <button
                       type="button"
                       onClick={() => setActiveTab('compare')}
-                      className="inline-flex items-center gap-1 text-sm font-semibold text-[#7A1424] hover:underline whitespace-nowrap"
+                      className="inline-flex items-center gap-1 text-sm font-semibold text-[#6EE7B7] hover:underline whitespace-nowrap"
                     >
                       <span>Все варианты ({response.results.length})</span>
                       <ArrowRight className="w-4 h-4" />
@@ -1028,7 +1074,7 @@ export default function App() {
                   </div>
 
                   {response.analysis && response.analysis.scores.length > 0 ? (
-                    <div className="mt-3 divide-y divide-[#D4D4CE] flex-1">
+                    <div className="mt-3 divide-y divide-[#1F4A3B] flex-1">
                       {response.analysis.scores.slice(0, 5).map((s) => {
                         const isWinner = s.id === response.analysis?.winnerId;
                         return (
@@ -1037,43 +1083,43 @@ export default function App() {
                             className="py-3 flex items-center justify-between gap-3 text-[15px]"
                           >
                             <div className="min-w-0 flex items-center gap-2">
-                              <span className={isWinner ? 'font-bold text-[#000000]' : 'text-[#262626] font-medium'}>
+                              <span className={isWinner ? 'font-bold text-[#FFFFFF]' : 'text-[#D7EAE1] font-medium'}>
                                 {s.name}
                               </span>
                               {isWinner && (
-                                <span className="text-sm font-bold text-[#7A1424] whitespace-nowrap">
+                                <span className="text-sm font-bold text-[#6EE7B7] whitespace-nowrap">
                                   · лучший
                                 </span>
                               )}
                             </div>
-                            <span className="font-mono text-sm font-bold text-[#000000] tabular-nums shrink-0">
+                            <span className="font-mono text-sm font-bold text-[#FFFFFF] tabular-nums shrink-0">
                               {s.overallScore}/100
                             </span>
                           </div>
                         );
                       })}
                       {response.analysis.reasoning && (
-                        <p className="pt-3.5 text-sm text-[#262626] leading-relaxed">
-                          {response.analysis.reasoning}
+                        <p className="pt-3.5 text-sm text-[#BBD4C9] leading-relaxed">
+                          {expandAbbreviations(response.analysis.reasoning)}
                         </p>
                       )}
                     </div>
                   ) : (
-                    <div className="mt-3 text-sm text-[#3A3A3A] leading-relaxed flex-1">
-                      {response.analysisError || `Получено переводов: ${okCount}. Откройте раздел «Сравнение» для просмотра и добавления Hugo.lv.`}
+                    <div className="mt-3 text-sm text-[#BBD4C9] leading-relaxed flex-1">
+                      {response.analysisError || `Получено переводов: ${okCount}. Откройте раздел «Сравнение» для подробного просмотра.`}
                     </div>
                   )}
                 </section>
 
-                <section className="flex flex-col bg-[#FFFFFF] border border-[#BFBFB8] rounded-xl p-6">
-                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#BFBFB8]">
-                    <h2 className="text-base font-bold text-[#000000]">
+                <section className="flex flex-col bg-[#113025] text-[#F5FAF7] border border-[#2D604D] rounded-xl p-6">
+                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#2D604D]">
+                    <h2 className="text-base font-bold text-[#FFFFFF]">
                       Подстрочный перевод
                     </h2>
                     <button
                       type="button"
                       onClick={() => setActiveTab('interlinear')}
-                      className="inline-flex items-center gap-1 text-sm font-semibold text-[#7A1424] hover:underline whitespace-nowrap"
+                      className="inline-flex items-center gap-1 text-sm font-semibold text-[#6EE7B7] hover:underline whitespace-nowrap"
                     >
                       <span>Открыть весь разбор</span>
                       <ArrowRight className="w-4 h-4" />
@@ -1081,35 +1127,83 @@ export default function App() {
                   </div>
 
                   {interlinearSentences.length > 0 ? (
-                    <div className="mt-4 space-y-4 flex-1">
-                      <div className="flex flex-wrap gap-x-5 gap-y-5">
+                    <div className="mt-4 space-y-5 flex-1">
+                      <div className="pb-4 border-b border-[#2D604D] space-y-3">
+                        <div>
+                          <div className="text-[14px] font-semibold text-[#93B3A5] mb-1">
+                            Оригинал ({activeResponseDirMeta.sourceShort})
+                          </div>
+                          <p className="font-serif text-[21px] text-[#D7EAE1] leading-relaxed">
+                            {isRespSourceForeign ? (
+                              <LatvianInteractiveText
+                                text={interlinearSentences[0].sourceSentence}
+                                context={interlinearSentences[0].sourceSentence}
+                                lang={activeResponseDirMeta.foreignLang}
+                              />
+                            ) : (
+                              interlinearSentences[0].sourceSentence
+                            )}
+                          </p>
+                        </div>
+                        <div>
+                          <div className="text-[14px] font-semibold text-[#6EE7B7] mb-1">
+                            Перевод ({activeResponseDirMeta.targetShort})
+                          </div>
+                          <p className="font-serif text-[23px] font-semibold text-[#FFFFFF] leading-relaxed">
+                            {isRespTargetForeign ? (
+                              <LatvianInteractiveText
+                                text={interlinearSentences[0].targetSentence}
+                                context={interlinearSentences[0].targetSentence}
+                                lang={activeResponseDirMeta.foreignLang}
+                              />
+                            ) : (
+                              interlinearSentences[0].targetSentence
+                            )}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-x-6 gap-y-6">
                         {interlinearSentences[0].tokens.slice(0, 10).map((tok, i) => {
-                          const lvSentence =
-                            activeResponseDir === 'ru-lv'
-                              ? interlinearSentences[0].targetSentence
-                              : interlinearSentences[0].sourceSentence;
+                          const foreignSentence = isRespTargetForeign
+                            ? interlinearSentences[0].targetSentence
+                            : interlinearSentences[0].sourceSentence;
+                          const showLit =
+                            isRespTargetForeign &&
+                            Boolean(tok.literalTarget?.trim()) &&
+                            tok.literalTarget.trim().toLowerCase() !== tok.bestTarget.trim().toLowerCase();
                           return (
                             <div
                               key={i}
-                              className="flex flex-col min-w-[74px] pb-2 border-b border-[#BFBFB8]"
+                              className="flex flex-col min-w-[92px] pb-3 border-b border-[#2D604D]"
                             >
-                              <span className="text-sm text-[#525252]">
-                                {activeResponseDir === 'lv-ru' ? (
-                                  <LatvianInteractiveText text={tok.source} context={lvSentence} />
+                              <span className="text-[20px] text-[#BBD4C9] leading-snug">
+                                {isRespSourceForeign ? (
+                                  <LatvianInteractiveText
+                                    text={tok.source}
+                                    context={foreignSentence}
+                                    lang={activeResponseDirMeta.foreignLang}
+                                  />
                                 ) : (
                                   tok.source
                                 )}
                               </span>
-                              <span className="mt-0.5 font-serif text-[16px] text-[#454545]">
-                                {activeResponseDir === 'ru-lv' ? (
-                                  <LatvianInteractiveText text={tok.literalTarget} context={lvSentence} />
-                                ) : (
-                                  tok.literalTarget
-                                )}
-                              </span>
-                              <span className="font-serif text-[18px] font-semibold text-[#000000]">
-                                {activeResponseDir === 'ru-lv' ? (
-                                  <LatvianInteractiveText text={tok.bestTarget} context={lvSentence} />
+                              {showLit && (
+                                <span className="mt-0.5 font-serif text-[22px] text-[#93B3A5] leading-snug">
+                                  <LatvianInteractiveText
+                                    text={tok.literalTarget}
+                                    context={foreignSentence}
+                                    lang={activeResponseDirMeta.foreignLang}
+                                  />
+                                </span>
+                              )}
+                              <span className="mt-0.5 font-serif text-[26px] font-semibold text-[#FFFFFF] leading-snug">
+                                {isRespTargetForeign ? (
+                                  <LatvianInteractiveText
+                                    text={tok.bestTarget}
+                                    context={foreignSentence}
+                                    lang={activeResponseDirMeta.foreignLang}
+                                  />
                                 ) : (
                                   tok.bestTarget
                                 )}
@@ -1118,27 +1212,42 @@ export default function App() {
                           );
                         })}
                       </div>
-                      {interlinearSentences[0].literalSentence && (
-                        <p className="text-sm text-[#3A3A3A] leading-relaxed">
-                          <span className="font-semibold text-[#262626]">Дословно: </span>
-                          <span className="font-serif italic text-[#454545]">
-                            {activeResponseDir === 'ru-lv' ? (
-                              <LatvianInteractiveText text={interlinearSentences[0].literalSentence} />
-                            ) : (
-                              interlinearSentences[0].literalSentence
-                            )}
-                          </span>
-                        </p>
+                      {isRespTargetForeign &&
+                        interlinearSentences[0].literalSentence &&
+                        interlinearSentences[0].literalSentence.trim().toLowerCase() !==
+                          interlinearSentences[0].targetSentence.trim().toLowerCase() && (
+                          <p className="text-[19px] text-[#BBD4C9] leading-relaxed">
+                            <span className="font-semibold text-[#F5FAF7]">Дословно: </span>
+                            <span className="font-serif italic text-[#BBD4C9]">
+                              <LatvianInteractiveText
+                                text={interlinearSentences[0].literalSentence}
+                                lang={activeResponseDirMeta.foreignLang}
+                              />
+                            </span>
+                          </p>
+                        )}
+                      {interlinearSentences[0].sentenceConstruction?.formula && (
+                        <div className="bg-[#081A14] border-l-4 border-[#6EE7B7] rounded-r-md px-4 py-3 space-y-1">
+                          <div className="text-[14px] font-bold text-[#6EE7B7] uppercase tracking-wider">
+                            Формула построения
+                          </div>
+                          <p className="font-serif text-[20px] font-semibold text-[#FFFFFF] leading-relaxed">
+                            <LatvianInteractiveText
+                              text={expandAbbreviations(interlinearSentences[0].sentenceConstruction.formula)}
+                              lang={activeResponseDirMeta.foreignLang}
+                            />
+                          </p>
+                        </div>
                       )}
                       {interlinearSentences[0].syntaxNote && (
-                        <p className="text-sm text-[#262626] leading-relaxed">
-                          <span className="font-bold text-[#000000]">Структура: </span>
-                          {interlinearSentences[0].syntaxNote}
+                        <p className="text-[19px] text-[#D7EAE1] leading-relaxed">
+                          <span className="font-bold text-[#FFFFFF]">Структура: </span>
+                          {expandAbbreviations(interlinearSentences[0].syntaxNote)}
                         </p>
                       )}
                     </div>
                   ) : (
-                    <p className="mt-3 text-sm text-[#3A3A3A] leading-relaxed flex-1">
+                    <p className="mt-3 text-[18px] text-[#BBD4C9] leading-relaxed flex-1">
                       Подстрочный разбор не сформирован для этого запроса.
                     </p>
                   )}
@@ -1187,24 +1296,28 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-[#BFBFB8] bg-[#FFFFFF]">
-        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-sm text-[#3A3A3A]">
-          <span className="font-medium text-[#000000]">Skaidri · Перевод и сравнение RU ⇄ LV</span>
+      <footer className="border-t border-[#2D604D] bg-[#0D281F]">
+        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-sm text-[#BBD4C9]">
+          <span className="font-medium text-[#FFFFFF]">Skaidri · Перевод RU ⇄ LV и RU ⇄ EN · Google Gemini</span>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-medium">
-            <a
-              href="https://hugo.lv/en"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-[#000000] transition-colors"
-            >
-              Hugo.lv
-            </a>
-            <span aria-hidden="true">·</span>
+            {dirMeta.foreignLang === 'lv' && (
+              <>
+                <a
+                  href="https://hugo.lv/en"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-[#6EE7B7] transition-colors"
+                >
+                  Hugo.lv
+                </a>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
             <a
               href={`https://translate.yandex.ru/?source_lang=${dirMeta.sourceLangCode}&target_lang=${dirMeta.targetLangCode}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-[#000000] transition-colors"
+              className="hover:text-[#6EE7B7] transition-colors"
             >
               Яндекс Переводчик
             </a>
@@ -1213,7 +1326,7 @@ export default function App() {
               href={`https://translate.google.com/?sl=${dirMeta.sourceLangCode}&tl=${dirMeta.targetLangCode}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-[#000000] transition-colors"
+              className="hover:text-[#6EE7B7] transition-colors"
             >
               Google Translate
             </a>

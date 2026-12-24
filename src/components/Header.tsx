@@ -27,13 +27,13 @@ export const Header: FC<HeaderProps> = ({
   ];
 
   return (
-    <header className="sticky top-0 z-30 bg-[#FFFFFF] border-b border-[#BFBFB8]">
+    <header className="sticky top-0 z-30 bg-[#0D281F] border-b border-[#2D604D]">
       <div className="max-w-[1320px] mx-auto px-4 sm:px-6 h-[70px] flex items-center justify-between gap-4 sm:gap-8">
         {/* Zone 1: Single-element brand wordmark */}
         <button
           type="button"
           onClick={() => onSelectTab('translate')}
-          className="text-2xl font-bold tracking-tight text-[#000000] hover:text-[#7A1424] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#7A1424]"
+          className="text-2xl font-bold tracking-tight text-[#FFFFFF] hover:text-[#6EE7B7] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6EE7B7]"
         >
           Skaidri
         </button>
@@ -47,20 +47,20 @@ export const Header: FC<HeaderProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
-                className={`relative py-2 text-[15px] font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#7A1424] ${
-                  isActive ? 'text-[#000000]' : 'text-[#3A3A3A] hover:text-[#000000]'
+                className={`relative py-2 text-[15px] font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6EE7B7] ${
+                  isActive ? 'text-[#FFFFFF]' : 'text-[#BBD4C9] hover:text-[#FFFFFF]'
                 }`}
               >
                 <span>{item.label}</span>
                 {item.count !== undefined && (
-                  <span className="ml-1.5 font-mono text-sm text-[#4A4A4A] tabular-nums">
+                  <span className="ml-1.5 font-mono text-sm text-[#6EE7B7] tabular-nums">
                     {item.count}
                   </span>
                 )}
                 {isActive && (
                   <span
                     aria-hidden="true"
-                    className="absolute left-0 right-0 -bottom-[19px] h-[3px] bg-[#7A1424]"
+                    className="absolute left-0 right-0 -bottom-[19px] h-[3px] bg-[#6EE7B7]"
                   />
                 )}
               </button>
@@ -72,7 +72,7 @@ export const Header: FC<HeaderProps> = ({
         <button
           type="button"
           onClick={onReset}
-          className="px-4 py-2.5 text-[15px] font-semibold text-[#FFFFFF] bg-[#7A1424] hover:bg-[#5E0E1B] rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7A1424]"
+          className="px-4 py-2.5 text-[15px] font-semibold text-[#FFFFFF] bg-[#1B8A5A] hover:bg-[#22A36B] rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6EE7B7]"
         >
           Новый перевод
         </button>
@@ -81,7 +81,7 @@ export const Header: FC<HeaderProps> = ({
       {/* Compact mobile tab row */}
       <nav
         aria-label="Мобильная навигация"
-        className="md:hidden flex items-center gap-1.5 px-3 pb-2.5 overflow-x-auto border-t border-[#BFBFB8] pt-2"
+        className="md:hidden flex items-center gap-1.5 px-3 pb-2.5 overflow-x-auto border-t border-[#2D604D] pt-2"
       >
         {navItems.map((item) => {
           const isActive = activeTab === item.id;
@@ -92,8 +92,8 @@ export const Header: FC<HeaderProps> = ({
               onClick={() => onSelectTab(item.id)}
               className={`px-3 py-1.5 text-sm font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 isActive
-                  ? 'bg-[#F9EBEF] text-[#7A1424]'
-                  : 'text-[#3A3A3A] hover:bg-[#EBEBE6] hover:text-[#000000]'
+                  ? 'bg-[#184534] text-[#6EE7B7]'
+                  : 'text-[#BBD4C9] hover:bg-[#184132] hover:text-[#FFFFFF]'
               }`}
             >
               {item.label}

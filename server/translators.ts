@@ -6,24 +6,39 @@ import type {
 } from '../src/types/translator.ts';
 import { ai, hasGeminiKey, extractGeminiErrorMessage } from './gemini.ts';
 
-const FETCH_TIMEOUT_MS = 6000;
+const FETCH_TIMEOUT_MS = 3800;
 
 export function getLangPair(direction: TranslationDirection): {
-  src: 'ru' | 'lv';
-  tgt: 'lv' | 'ru';
-  srcUpper: 'RU' | 'LV';
-  tgtUpper: 'LV' | 'RU';
+  src: 'ru' | 'lv' | 'en';
+  tgt: 'lv' | 'ru' | 'en';
+  srcUpper: 'RU' | 'LV' | 'EN';
+  tgtUpper: 'LV' | 'RU' | 'EN';
 } {
-  return direction === 'lv-ru'
-    ? { src: 'lv', tgt: 'ru', srcUpper: 'LV', tgtUpper: 'RU' }
-    : { src: 'ru', tgt: 'lv', srcUpper: 'RU', tgtUpper: 'LV' };
+  switch (direction) {
+    case 'lv-ru':
+      return { src: 'lv', tgt: 'ru', srcUpper: 'LV', tgtUpper: 'RU' };
+    case 'ru-en':
+      return { src: 'ru', tgt: 'en', srcUpper: 'RU', tgtUpper: 'EN' };
+    case 'en-ru':
+      return { src: 'en', tgt: 'ru', srcUpper: 'EN', tgtUpper: 'RU' };
+    case 'ru-lv':
+    default:
+      return { src: 'ru', tgt: 'lv', srcUpper: 'RU', tgtUpper: 'LV' };
+  }
 }
 
 export function getWebUrls(text: string, direction: TranslationDirection): Record<string, string> {
   const { src, tgt } = getLangPair(direction);
   const sample = text.slice(0, 1800);
   const enc = encodeURIComponent(sample);
-  const mmPair = direction === 'lv-ru' ? 'Latvian/Russian' : 'Russian/Latvian';
+  const mmPair =
+    direction === 'lv-ru'
+      ? 'Latvian/Russian'
+      : direction === 'ru-en'
+        ? 'Russian/English'
+        : direction === 'en-ru'
+          ? 'English/Russian'
+          : 'Russian/Latvian';
   return {
     google: `https://translate.google.com/?sl=${src}&tl=${tgt}&text=${enc}&op=translate`,
     microsoft: `https://www.bing.com/translator?from=${src}&to=${tgt}&text=${enc}`,
@@ -686,6 +701,20 @@ const STYLE_INSTRUCTIONS_LV_RU: Record<TranslationStyle, string> = {
   conversational: 'живой разговорный русский стиль, естественный для носителей языка',
 };
 
+const STYLE_INSTRUCTIONS_RU_EN: Record<TranslationStyle, string> = {
+  neutral: 'нейтральный, естественный и максимально точный к оригиналу английский стиль',
+  formal: 'официально-деловой английский стиль (business emails, contracts, formal documents)',
+  literary: 'литературный, выразительный английский стиль с сохранением интонации и ритма оригинала',
+  conversational: 'живой современный разговорный английский стиль (idiomatic everyday English)',
+};
+
+const STYLE_INSTRUCTIONS_EN_RU: Record<TranslationStyle, string> = {
+  neutral: 'нейтральный, естественный и максимально точный к оригиналу русский стиль',
+  formal: 'официально-деловой и грамотный русский стиль (документы, деловая переписка)',
+  literary: 'литературный, выразительный русский стиль с сохранением тона и образности оригинала',
+  conversational: 'живой разговорный русский стиль, без кальки с английского',
+};
+
 async function translateGemini(
   text: string,
   direction: TranslationDirection,
@@ -695,17 +724,30 @@ async function translateGemini(
   if (!hasGeminiKey()) {
     return {
       id: 'gemini',
-      name: 'Нейроперевод (Gemini)',
+      name: 'Google Gemini',
       status: 'requires_key',
       translation: '',
       note: 'Не задан GEMINI_API_KEY в настройках Secrets.',
       latencyMs: Date.now() - start,
     };
   }
-  const sysPrompt =
-    direction === 'lv-ru'
-      ? `Ты профессиональный переводчик с латышского языка на русский. Переведи текст точно и естественно, корректно передавая латышские падежи, дебитив (jā-), наклонения (особенно пересказывательное), латвийские реалии и терминологию. Стиль: ${STYLE_INSTRUCTIONS_LV_RU[style]}. Сохраняй абзацы и пунктуацию. Верни ТОЛЬКО готовый перевод на русском языке без комментариев, пояснений и кавычек.`
-      : `Ты профессиональный переводчик с русского языка на латышский. Переведи текст, строго соблюдая падежи, род, глагольное управление и всю диакритику латышского языка (ā, č, ē, ģ, ī, ķ, ļ, ņ, š, ū, ž). Стиль: ${STYLE_INSTRUCTIONS_RU_LV[style]}. Сохраняй абзацы и пунктуацию. Верни ТОЛЬКО готовый перевод на латышском языке без комментариев, пояснений и кавычек.`;
+
+  let sysPrompt = '';
+  switch (direction) {
+    case 'lv-ru':
+      sysPrompt = `Ты профессиональный переводчик с латышского языка на русский. Переведи текст точно и естественно, корректно передавая латышские падежи, дебитив (jā-), наклонения (особенно пересказывательное), латвийские реалии и терминологию. Стиль: ${STYLE_INSTRUCTIONS_LV_RU[style]}. Сохраняй абзацы и пунктуацию. Верни ТОЛЬКО готовый перевод на русском языке без комментариев, пояснений и кавычек.`;
+      break;
+    case 'ru-en':
+      sysPrompt = `Ты профессиональный переводчик с русского языка на английский. Переведи текст максимально точно, грамотно и идиоматично, соблюдая артикли, времена, предлоги и естественный порядок слов английского языка. Стиль: ${STYLE_INSTRUCTIONS_RU_EN[style]}. Сохраняй абзацы и пунктуацию. Верни ТОЛЬКО готовый перевод на английском языке без комментариев, пояснений и кавычек.`;
+      break;
+    case 'en-ru':
+      sysPrompt = `Ты профессиональный переводчик с английского языка на русский. Переведи текст точно и естественно, без кальки, корректно передавая фразовые глаголы, времена, идиомы и модальные оттенки. Стиль: ${STYLE_INSTRUCTIONS_EN_RU[style]}. Сохраняй абзацы и пунктуацию. Верни ТОЛЬКО готовый перевод на русском языке без комментариев, пояснений и кавычек.`;
+      break;
+    case 'ru-lv':
+    default:
+      sysPrompt = `Ты профессиональный переводчик с русского языка на латышский. Переведи текст, строго соблюдая падежи, род, глагольное управление и всю диакритику латышского языка (ā, č, ē, ģ, ī, ķ, ļ, ņ, š, ū, ž). Стиль: ${STYLE_INSTRUCTIONS_RU_LV[style]}. Сохраняй абзацы и пунктуацию. Верни ТОЛЬКО готовый перевод на латышском языке без комментариев, пояснений и кавычек.`;
+      break;
+  }
 
   try {
     const interaction = await ai.interactions.create({
@@ -719,16 +761,16 @@ async function translateGemini(
     if (!translated) throw new Error('Пустой ответ модели');
     return {
       id: 'gemini',
-      name: 'Нейроперевод (Gemini)',
+      name: 'Google Gemini',
       status: 'ok',
       translation: translated,
-      note: `Стиль: ${style === 'neutral' ? 'нейтральный' : style === 'formal' ? 'официальный' : style === 'literary' ? 'литературный' : 'разговорный'}`,
+      note: `Приоритетный быстрый перевод · ${style === 'neutral' ? 'нейтральный' : style === 'formal' ? 'официальный' : style === 'literary' ? 'литературный' : 'разговорный'}`,
       latencyMs: Date.now() - start,
     };
   } catch (err) {
     return {
       id: 'gemini',
-      name: 'Нейроперевод (Gemini)',
+      name: 'Google Gemini',
       status: 'error',
       translation: '',
       note: extractGeminiErrorMessage(err),
@@ -747,11 +789,12 @@ export async function runAllTranslations(
   const activeSet = new Set(enabledEngines);
   const tasks: Array<Promise<EngineResult>> = [];
 
+  // Always run Google Gemini first (priority engine)
+  if (activeSet.has('gemini')) tasks.push(translateGemini(text, direction, style));
   if (activeSet.has('google')) tasks.push(translateGoogleFree(text, direction, webUrls.google));
   if (activeSet.has('microsoft')) tasks.push(translateMicrosoft(text, direction, webUrls.microsoft));
   if (activeSet.has('mymemory')) tasks.push(translateMyMemory(text, direction, webUrls.mymemory));
   if (activeSet.has('lingva')) tasks.push(translateLingva(text, direction, webUrls.lingva));
-  if (activeSet.has('gemini')) tasks.push(translateGemini(text, direction, style));
   if (activeSet.has('yandex')) tasks.push(translateYandex(text, direction, webUrls.yandex));
   if (activeSet.has('hugo')) tasks.push(translateHugo(text, direction, webUrls.hugo));
   if (activeSet.has('deepl')) tasks.push(translateDeepL(text, direction, webUrls.deepl));
